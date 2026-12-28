@@ -1,1 +1,2 @@
+New Setup screen: if Claude Code is missing, it checks your device, helps you install it and signs you in.
 Claude Deck now also finds Claude Code when it was installed as a package.

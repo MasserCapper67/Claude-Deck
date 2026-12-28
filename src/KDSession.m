@@ -22,7 +22,7 @@ static NSMutableSet<NSNumber *> *alive;   // processes not reaped yet, so their 
 }
 - (void)start {
     if (_running) return;
-    if (![NSFileManager.defaultManager isExecutableFileAtPath:KD_CLAUDE]) { [_delegate session:self exited:127 error:@"Claude Code isn't installed on this device. Claude Deck's page on GitHub explains how to get it."]; return; }
+    if (![NSFileManager.defaultManager isExecutableFileAtPath:KD_CLAUDE]) { [_delegate session:self exited:127 error:@"Claude Code isn't installed on this device. Open Setup in the sidebar to get it."]; return; }
     int i[2], o[2], e[2];
     if (pipe(i)) return; if (pipe(o)) { close(i[0]); close(i[1]); return; } if (pipe(e)) { close(i[0]); close(i[1]); close(o[0]); close(o[1]); return; }
     NSMutableArray *a = [@[KD_CLAUDE, @"-p", @"--input-format", @"stream-json", @"--output-format", @"stream-json", @"--verbose",

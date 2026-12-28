@@ -14,20 +14,7 @@ So far it has only been used on one iPad Air 3 with iPadOS 15.3.1 and Dopamine.
 
 ## Install
 
-### 1. Claude Code
-
-Claude Deck is only the app. It needs Claude Code on the same device, and Anthropic doesn't make a version for iOS. These separate, unofficial projects adapt it:
-
-| Project | How to install it |
-|---|---|
-| [CCForiOS](https://github.com/realAndi/CCForiOS) | In Sileo, add the source `https://reallyitsandi.com/repo/` and install **Claude Code (native)**. It downloads Claude Code while installing. |
-| [owngoal-dev/claude](https://github.com/owngoal-dev/claude) | Download the `iphoneos-arm64` package from its releases and open it in Sileo. |
-
-Install only one of them. Then open a terminal app such as NewTerm, run `claude` and sign in. **Once it answers you there, Claude Deck can use it too.**
-
-Neither project is part of Claude Deck, so check that they support your device and iOS version first. The iPad that Claude Deck is developed on (A12 chip, iPadOS 15.3.1) needed extra fixes that aren't in either package.
-
-### 2. Claude Deck
+### 1. Claude Deck
 
 The [latest release](https://github.com/MasserCapper67/Claude-Deck/releases/latest) has two files with the same app. **Install only one of them.**
 
@@ -39,6 +26,21 @@ The [latest release](https://github.com/MasserCapper67/Claude-Deck/releases/late
 To update, install the newer file the same way. To switch from one kind to the other, uninstall the app first.
 
 AltStore, Sideloadly and similar tools won't work, because Claude Deck has to run outside the iOS sandbox.
+
+### 2. Claude Code
+
+Claude Deck is only the app. It needs Claude Code on the same device, and Anthropic doesn't make a version for iOS. **Open Claude Deck and its Setup screen guides you**: it checks your device, opens the package you choose and signs you in.
+
+The packages come from these separate, unofficial projects:
+
+| Project | How to install it |
+|---|---|
+| [CCForiOS](https://github.com/realAndi/CCForiOS) | In Sileo, add the source `https://reallyitsandi.com/repo/` and install **Claude Code (native)**. It downloads Claude Code while installing. |
+| [owngoal-dev/claude](https://github.com/owngoal-dev/claude) | Download the `iphoneos-arm64` package from its releases and open it in Sileo. |
+
+Install only one of them. If you already use Claude Code in a terminal on the device, Claude Deck finds it by itself.
+
+Neither project is part of Claude Deck, so check that they support your device and iOS version first. The iPad that Claude Deck is developed on (A12 chip, iPadOS 15.3.1) needed extra fixes that aren't in either package.
 
 ## Before you install
 

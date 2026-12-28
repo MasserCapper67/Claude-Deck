@@ -1,5 +1,5 @@
 #!/var/jb/bin/sh
-# usage: tests/ui.sh OUTDIR (absolute) ["chat panels term termtouch tokens copies copies2 update e2e clawd effort effortlive usage select rename perms settings"]   (e2e makes a few small Haiku requests)
+# usage: tests/ui.sh OUTDIR (absolute) ["chat panels term termtouch tokens copies copies2 update e2e clawd effort effortlive usage select rename perms settings setup"]   (e2e makes a few small Haiku requests)
 cd "$(dirname "$0")/.." && mkdir -p .t "$1" || exit 1
 F="-DKD_TEST -fobjc-arc -isysroot ../theos/sdks/iPhoneOS16.5.sdk -miphoneos-version-min=15.0"; rm -rf .t/o; mkdir -p .t/o
 ls tests/ui.m src/*.m | xargs -P 4 -I{} sh -c 'clang '"$F"' -c {} -o .t/o/$(basename {}).o' || exit 1

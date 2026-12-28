@@ -1,6 +1,6 @@
 Package: local.claudedeck
 Name: Claude Deck
-Version: 1.9.2
+Version: 1.10.0
 Architecture: iphoneos-arm64
 Description: iPad app for the locally installed Claude Code, in the style of its terminal
 Maintainer: local

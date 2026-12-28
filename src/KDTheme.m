@@ -16,7 +16,12 @@ UIFont *KDBlockFont(CGFloat s) { return [UIFont fontWithName:@"Menlo-Regular" si
 NSAttributedString *KDStr(NSString *s, UIColor *c) { return [[NSAttributedString alloc] initWithString:s ?: @"" attributes:@{NSFontAttributeName: KDMono(KDFontSize, NO), NSForegroundColorAttributeName: c}]; }
 NSAttributedString *KDStrB(NSString *s, UIColor *c) { return [[NSAttributedString alloc] initWithString:s ?: @"" attributes:@{NSFontAttributeName: KDMono(KDFontSize, YES), NSForegroundColorAttributeName: c}]; }
 NSString *KDFirstProgram(NSArray<NSString *> *a) { for (NSString *p in a) if ([NSFileManager.defaultManager isExecutableFileAtPath:p]) return p; return a.firstObject; }
-NSString *KDClaude(void) { return KDFirstProgram(@[KD_HOME @"/claude-code-ios/bin/claude", @"/var/jb/usr/local/bin/claude", @"/var/jb/usr/bin/claude"]); }   // the same order as PATH in KDProcess.m
+NSString *KDClaude(void) {
+#ifdef KD_TEST
+    if (getenv("KD_CLAUDE")) return @(getenv("KD_CLAUDE"));
+#endif
+    return KDFirstProgram(@[KD_HOME @"/claude-code-ios/bin/claude", @"/var/jb/usr/local/bin/claude", @"/var/jb/usr/bin/claude"]);   // the same order as PATH in KDProcess.m
+}
 NSString *KDShortPath(NSString *p) {
     static NSString *real; static dispatch_once_t once; dispatch_once(&once, ^{ char b[PATH_MAX]; if (realpath("/var/jb", b)) real = @(b); });
     if (real && ([p isEqual:real] || [p hasPrefix:[real stringByAppendingString:@"/"]])) p = [@"/var/jb" stringByAppendingString:[p substringFromIndex:real.length]];
