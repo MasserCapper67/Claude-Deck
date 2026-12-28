@@ -1,0 +1,9 @@
+Package: local.claudedeck
+Name: Claude Deck
+Version: 1.9.2
+Architecture: iphoneos-arm64
+Description: iPad app for the locally installed Claude Code, in the style of its terminal
+Maintainer: local
+Author: local
+Section: Development
+Depends: firmware (>= 15.0), zsh, uikittools

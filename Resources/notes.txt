@@ -1,0 +1,1 @@
+Claude Deck now also finds Claude Code when it was installed as a package.

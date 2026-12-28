@@ -1,0 +1,5 @@
+#!/var/jb/bin/sh
+# Registering closes the running app. If this was started from the app's own terminal, that would cut dpkg off halfway,
+# so it happens a moment later, on its own.
+[ "$1" = configure ] && (trap '' HUP; sleep 2; /var/jb/usr/bin/uicache -p /var/jb/Applications/ClaudeDeck.app) </dev/null >/dev/null 2>&1 &
+exit 0
