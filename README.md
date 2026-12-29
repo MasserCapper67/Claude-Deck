@@ -47,7 +47,7 @@ Claude Deck is a native iOS app for using Claude Code on a jailbroken iPhone or 
 ## Models from other companies
 
 <p align="center">
-  <img src="docs/images/models.gif" width="860" alt="Claude, DeepSeek, GLM and Kimi each get a prompt and answer it, and the whole app changes colour from chat to chat">
+  <img src="docs/images/models.gif" width="860" alt="DeepSeek, GLM and Kimi each get a quick prompt and answer it, and the whole app changes colour from chat to chat">
 </p>
 
 <p align="center"><sub>The real app with shortened example conversations.</sub></p>
