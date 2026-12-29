@@ -52,7 +52,7 @@ NSAttributedString *KDDiff(NSArray *hunks, NSUInteger max) {
         case KDKindBanner: add(KDStr(_text, KDDim())); break;   // the chat draws it as KDClawdHeader
         case KDKindUser: add(KDStrB(@"> ", KDDim())); add(KDStr(_text, KDText())); break;
         case KDKindText: {
-            add(KDStr(@"● ", KDText())); add(KDMarkdownActions(_text ?: @"", KDText()));
+            add(KDStr(@"● ", KDText())); add(KDMarkdownActions(_text ?: @"", KDText(), _folder));
             if (_streaming) add(KDStr(@"▌", KDOrange()));
             [o enumerateAttribute:NSParagraphStyleAttributeName inRange:NSMakeRange(0, o.length) options:0 usingBlock:^(NSParagraphStyle *p, NSRange r, BOOL *s) {
                 NSMutableParagraphStyle *q = p ? [p mutableCopy] : [NSMutableParagraphStyle new]; q.headIndent += cw * 2; q.firstLineHeadIndent = cw * 2; q.lineSpacing = 2;
@@ -148,7 +148,8 @@ static NSDate *stamp(id x) { if (!IS(x, NSString)) return nil; static NSISO8601D
     if (s < 0) s = _from && _to ? [_to timeIntervalSinceDate:_from] : 0; end = end ?: _to; if (out) { NSMutableDictionary *d = [@{@"seconds": @(s), @"out": @(out), @"think": @(think), @"rough": @(_rough), @"fresh": @(fresh), @"cached": @(cached), @"calls": @(calls), @"agents": @(_agents), @"agentTokens": @(_agentTokens)} mutableCopy]; if (end) d[@"end"] = end; [self add:KDKindTurn text:nil].input = d; }
     [self beginTurn];
 }
-- (KDItem *)add:(KDKind)k text:(NSString *)t { KDItem *i = [KDItem new]; i.kind = k; i.text = t; [_items addObject:i]; return i; }
+- (void)setFolder:(NSString *)f { _folder = [f copy]; for (KDItem *i in _items) i.folder = _folder; }
+- (KDItem *)add:(KDKind)k text:(NSString *)t { KDItem *i = [KDItem new]; i.folder = _folder; i.kind = k; i.text = t; [_items addObject:i]; return i; }
 - (void)finishStreaming { if (_live) { _live.streaming = NO; [_live invalidate]; if (_live.kind == KDKindThinking && !_live.text.length) [_items removeObject:_live]; _live = nil; } }
 - (void)userText:(NSString *)s uuid:(NSString *)u {
     s = strip(strip(s, @"system-reminder"), @"local-command-caveat"); NSString *cmd = tagged(s, @"command-name"), *out = tagged(s, @"local-command-stdout") ?: tagged(s, @"bash-stdout");

@@ -37,12 +37,12 @@
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t { CGPoint p = [t locationInView:_view]; if (((UITapGestureRecognizer *)g).numberOfTapsRequired == 1) [_view touchBegan:p]; else if ([_view codeAt:p]) return NO; return YES; }   // a button needn't wait for a second tap
 @end
 @implementation KDMessageView { UITapGestureRecognizer *_one; KDTapGuard *_guard; NSRange _before; BOOL _onSelection; NSArray *_code; }
-- (NSArray *)codeAt:(CGPoint)p {   // @[action, code] of the button there
-    __block NSArray *hit = nil; NSTextStorage *s = self.textStorage; NSLayoutManager *m = self.layoutManager; UIEdgeInsets in = self.textContainerInset;
+- (NSArray *)codeAt:(CGPoint)p {   // @[action, code or path] of the button there
+    __block NSArray *hit = nil, *near = nil; NSTextStorage *s = self.textStorage; NSLayoutManager *m = self.layoutManager; UIEdgeInsets in = self.textContainerInset;
     [s enumerateAttribute:KDActKey inRange:NSMakeRange(0, s.length) options:0 usingBlock:^(id v, NSRange r, BOOL *stop) {
-        if (!v) return; CGRect b = CGRectOffset([m boundingRectForGlyphRange:[m glyphRangeForCharacterRange:r actualCharacterRange:NULL] inTextContainer:self.textContainer], in.left, in.top);
-        if (CGRectContainsPoint(CGRectInset(b, -8, -9), p)) { hit = @[v, [s attribute:KDCodeKey atIndex:r.location effectiveRange:NULL] ?: @""]; *stop = YES; }
-    }]; return hit;
+        if (!v) return; NSString *path = [s attribute:KDPathKey atIndex:r.location effectiveRange:NULL], *code = [s attribute:KDCodeKey atIndex:r.location effectiveRange:NULL]; CGFloat dx = code ? -8 : -3, dy = code ? -9 : -2;   // a link in a sentence has text close around it
+        [m enumerateEnclosingRectsForGlyphRange:[m glyphRangeForCharacterRange:r actualCharacterRange:NULL] withinSelectedGlyphRange:NSMakeRange(NSNotFound, 0) inTextContainer:self.textContainer usingBlock:^(CGRect b, BOOL *end) { b = CGRectOffset(b, in.left, in.top); if (CGRectContainsPoint(b, p)) { hit = @[v, path ?: code ?: @""]; *end = YES; } else if (!near && CGRectContainsPoint(CGRectInset(b, dx, dy), p)) near = @[v, path ?: code ?: @""]; }]; if (hit) *stop = YES;
+    }]; return hit ?: near;
 }
 - (void)copy:(id)s { if (self.selectedRange.length) KDPasteboard().string = KDPlain([self.textStorage attributedSubstringFromRange:self.selectedRange]); }
 - (instancetype)initWithFrame:(CGRect)f textContainer:(NSTextContainer *)c {
@@ -86,7 +86,7 @@
 }
 - (instancetype)initWithCwd:(NSString *)cwd sessionId:(NSString *)sid path:(NSString *)path {
     if ((self = [super init])) {
-        _session = [KDSession new]; _session.delegate = self; _session.cwd = cwd; _session.sessionId = sid; _session.resume = sid != nil; _path = path; _transcript = [KDTranscript new]; _lastUsed = NSDate.date;
+        _session = [KDSession new]; _session.delegate = self; _session.cwd = cwd; _session.sessionId = sid; _session.resume = sid != nil; _path = path; _transcript = [KDTranscript new]; _transcript.folder = cwd; _lastUsed = NSDate.date;
         NSUserDefaults *d = NSUserDefaults.standardUserDefaults; _session.model = sid ? [KDModels defaultForSaved:path ?: [KDStore pathFor:sid]] : KDModels.defaultModel; _session.effort = [d stringForKey:@"effort"]; if ([_session.effort isEqual:@"max"]) _session.effort = nil; NSString *m = [d stringForKey:@"mode"]; if (!m) { m = [KDSettings read:[KDClaudeDir() stringByAppendingPathComponent:@"settings.json"] error:nil][@"permissions"]; m = [m isKindOfClass:NSDictionary.class] ? ((NSDictionary *)m)[@"defaultMode"] : nil; BOOL ok = NO; for (NSArray *x in KDModes()) if ([x[0] isEqual:m]) ok = YES; if (!ok) m = nil; } _session.mode = [m isEqual:@"bypassPermissions"] || !m ? @"default" : m;
         _prompts = [NSMutableArray array]; _images = [NSMutableArray array]; _ctx = -1; _bg = UIBackgroundTaskInvalid;
         NSData *c = [NSData dataWithContentsOfFile:INFO_CACHE]; if (c) _info = [NSJSONSerialization JSONObjectWithData:c options:0 error:nil];
@@ -143,8 +143,8 @@
 }
 - (void)greet { if (_welcome) [_transcript add:KDKindNote text:_welcome]; _welcome = nil; }
 - (void)load:(NSString *)p then:(void (^)(void))then {
-    __weak typeof(self) w = self; NSDate *d = [NSFileManager.defaultManager attributesOfItemAtPath:p error:nil].fileModificationDate;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ KDTranscript *t = [KDStore loadPath:p]; for (KDItem *i in t.items) [i render];
+    __weak typeof(self) w = self; NSDate *d = [NSFileManager.defaultManager attributesOfItemAtPath:p error:nil].fileModificationDate; NSString *folder = _session.cwd;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ KDTranscript *t = [KDStore loadPath:p]; t.folder = folder; for (KDItem *i in t.items) [i render];
         dispatch_async(dispatch_get_main_queue(), ^{ typeof(self) s = w; if (!s) return; BOOL at = [s atBottom]; s->_loaded = d; s->_transcript = t; KDItem *b = [KDItem new]; b.kind = KDKindBanner; b.text = [s headline]; [t.items insertObject:b atIndex:0]; if (s->_background) { if (t.items.lastObject.kind == KDKindTurn) [t.items removeLastObject]; [s backgroundNote]; } /* that turn is not done yet */ [s greet]; [s reloadAll]; if (at) [s bottom:NO]; if (then) then(); }); });
 }
 - (void)kb:(NSNotification *)n {
@@ -222,7 +222,7 @@
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p { if (t == _palette) [self pickMatch:_matches[p.row]]; else [self tapped:_rows[p.row]]; }
 - (void)tapped:(KDItem *)i { if ([self selecting]) { for (UITableViewCell *c in _table.visibleCells) if ([c isKindOfClass:KDCell.class]) ((KDCell *)c).tv.selectedRange = NSMakeRange(0, 0); return; } if (i.expandable) { i.expanded = !i.expanded; [i invalidate]; [self sync]; if (i.expanded && i == _rows.lastObject) { [_table layoutIfNeeded]; if (i.kind == KDKindTurn) [self bottom:YES]; } } else [_input resignFirstResponder]; }
-- (void)code:(NSString *)code act:(NSString *)act { if ([act isEqual:@"term"]) [KDRoot.shared typeInTerminal:code cwd:_session.cwd]; else { KDPasteboard().string = code; KDToast(self.view, @"Copied"); } }
+- (void)code:(NSString *)code act:(NSString *)act { if ([act isEqual:@"term"]) [KDRoot.shared typeInTerminal:code cwd:_session.cwd]; else if ([act isEqual:@"file"]) [KDRoot.shared showFile:code]; else { KDPasteboard().string = code; KDToast(self.view, @"Copied"); } }
 - (void)more:(KDItem *)i {
     if (!i) return; NSString *cmd = [i.input[@"command"] isKindOfClass:NSString.class] ? i.input[@"command"] : nil, *file = [i.input[@"file_path"] isKindOfClass:NSString.class] ? i.input[@"file_path"] : nil; NSMutableArray *o = [NSMutableArray arrayWithObject:@[@"copy", i.result ? @"Copy output" : @"Copy message"]]; __weak typeof(self) w = self;
     if (cmd) [o addObject:@[@"cmd", @"Copy command"]]; if (file) { [o addObject:@[@"path", @"Copy file path"]]; [o addObject:@[@"file", @"Mention file"]]; } if (i.kind == KDKindUser) { [o addObject:@[@"edit", @"Edit as new message"]]; if (i.uuid) [o addObject:@[@"rewind", @"Rewind files to before this"]]; }

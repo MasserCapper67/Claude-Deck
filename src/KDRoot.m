@@ -7,6 +7,7 @@
 #import "KDStore.h"
 #import "KDUpdate.h"
 #import "KDLook.h"
+#import "KDMarkdown.h"
 #import "KDModels.h"
 #import <objc/runtime.h>
 #import "KDSetup.h"
@@ -40,6 +41,10 @@ static KDRoot *shared;
 - (void)permissions:(NSInteger)p { KDPermsVC *v = (id)_tabs[@"permissions"]; v.state = nil; [self show:@"permissions"]; ((KDPermsVC *)_tabs[@"permissions"]).page = p; }
 - (void)terminal:(NSString *)c cwd:(NSString *)d { [self loadTerm]; [(KDTerminalVC *)_tabs[@"terminal"] run:c cwd:d]; [self show:@"terminal"]; }
 - (void)typeInTerminal:(NSString *)c cwd:(NSString *)d { [self loadTerm]; [self show:@"terminal"]; [(KDTerminalVC *)_tabs[@"terminal"] insert:c cwd:d]; }
+- (void)showFile:(NSString *)p {
+    NSInteger n = 0; NSString *f = KDFileAt(p, KD_HOME, &n); BOOL dir = NO; if (!f) { KDAlert(self, @"This file isn't there any more", KDShortPath(p)); return; } [NSFileManager.defaultManager fileExistsAtPath:f isDirectory:&dir];
+    KDFilesVC *v = [[KDFilesVC alloc] initWithPath:dir ? f : f.stringByDeletingLastPathComponent]; v.mark = dir ? nil : f.lastPathComponent; [self place:v tab:@"files"]; if (dir) return; KDEditorVC *e = [[KDEditorVC alloc] initWithPath:f]; e.line = n; [_nav pushViewController:e animated:NO];   // back leads to its folder
+}
 - (void)loadTerm { if (!_tabs[@"terminal"]) _tabs[@"terminal"] = [KDTerminalVC new]; }
 - (void)restart {
     NSUInteger n = 0; BOOL queued = NO, term = [(KDTerminalVC *)_tabs[@"terminal"] working]; for (KDChatVC *c in _chats) { if (c.busy) n++; if (c.queued) queued = YES; }

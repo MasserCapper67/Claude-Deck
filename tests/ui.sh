@@ -1,5 +1,5 @@
 #!/var/jb/bin/sh
-# usage: tests/ui.sh OUTDIR (absolute) ["chat panels term termtouch tokens copies copies2 update models looks e2e clawd effort effortlive usage select rename perms settings setup gallery"]   (e2e makes a few small Haiku requests)
+# usage: tests/ui.sh OUTDIR (absolute) ["chat panels term termtouch tokens copies copies2 update models looks e2e clawd effort effortlive usage select rename perms settings setup gallery files"]   (e2e and files make a few small Haiku requests)
 # each test runs under its own name, so it has its own preferences
 cd "$(dirname "$0")/.." && mkdir -p .t "$1" || exit 1
 F="-DKD_TEST -fobjc-arc -isysroot ../theos/sdks/iPhoneOS16.5.sdk -miphoneos-version-min=15.0"; rm -rf .t/o; mkdir -p .t/o

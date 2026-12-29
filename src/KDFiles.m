@@ -22,6 +22,13 @@
     _tv.text = t; _date = [self mtime]; _tv.editable = [NSFileManager.defaultManager isWritableFileAtPath:_path];
     self.navigationItem.rightBarButtonItems = _tv.editable ? @[[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemSave target:self action:@selector(save)], at] : @[at];
 }
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self toLine]; }
+- (void)viewDidAppear:(BOOL)a { [super viewDidAppear:a]; [self.view layoutIfNeeded]; [self toLine]; _line = 0; }   // from now on the user scrolls
+- (void)toLine {   // the line a link was about
+    if (_line < 1 || !_tv.text.length || !_tv.bounds.size.width) return; NSInteger n = _line; NSString *t = _tv.text; NSRange r = NSMakeRange(0, 0); for (NSUInteger at = 0; n && at < t.length; n--) { r = [t lineRangeForRange:NSMakeRange(at, 0)]; at = NSMaxRange(r); } if (n) return;
+    _tv.layoutManager.allowsNonContiguousLayout = NO; [_tv.layoutManager ensureLayoutForTextContainer:_tv.textContainer]; [_tv layoutIfNeeded]; CGRect b = [_tv.layoutManager boundingRectForGlyphRange:[_tv.layoutManager glyphRangeForCharacterRange:r actualCharacterRange:NULL] inTextContainer:_tv.textContainer]; [_tv.textStorage addAttribute:NSBackgroundColorAttributeName value:KDSel() range:r];
+    CGFloat top = -_tv.adjustedContentInset.top, end = MAX(top, [_tv.layoutManager usedRectForTextContainer:_tv.textContainer].size.height + _tv.textContainerInset.top + _tv.textContainerInset.bottom + _tv.adjustedContentInset.bottom - _tv.bounds.size.height); _tv.contentOffset = CGPointMake(0, MIN(end, MAX(top, CGRectGetMidY(b) - _tv.bounds.size.height / 3)));
+}
 - (void)mention { [KDRoot.shared show:@"chat"]; [KDRoot.shared.chat attachPath:_path]; }
 - (void)save {
     __weak typeof(self) w = self; void (^go)(void) = ^{ typeof(self) s = w; NSError *e; NSFileManager *fm = NSFileManager.defaultManager; NSString *real = s->_path.stringByResolvingSymlinksInPath; NSNumber *perm = [fm attributesOfItemAtPath:real error:nil][NSFilePosixPermissions];
@@ -31,7 +38,7 @@
 }
 @end
 
-@implementation KDFilesVC { NSString *_path; NSArray<NSURL *> *_items; NSMutableDictionary *_dirs; BOOL _hidden; }
+@implementation KDFilesVC { NSString *_path; NSArray<NSURL *> *_items; NSMutableDictionary *_dirs; BOOL _hidden, _found; }
 - (instancetype)initWithPath:(NSString *)p { if ((self = [super initWithStyle:UITableViewStylePlain])) { _path = p; self.title = KDShortPath(p); _hidden = [NSUserDefaults.standardUserDefaults boolForKey:@"hidden"]; } return self; }
 - (void)viewDidLoad {
     [super viewDidLoad]; KDStyleTable(self.tableView); self.refreshControl = [UIRefreshControl new]; [self.refreshControl addTarget:self action:@selector(load) forControlEvents:UIControlEventValueChanged]; __weak typeof(self) w = self;
@@ -43,6 +50,7 @@
         a(@"Show or hide hidden files", @"eye", ^{ typeof(self) s = w; if (!s) return; s->_hidden = !s->_hidden; [NSUserDefaults.standardUserDefaults setBool:s->_hidden forKey:@"hidden"]; [s load]; })]]];
 }
 - (void)viewWillAppear:(BOOL)a { [super viewWillAppear:a]; [self load]; }
+- (void)viewDidAppear:(BOOL)a { [super viewDidAppear:a]; if (!_mark || _found) return; _found = YES; for (NSUInteger i = 0; i < _items.count; i++) if ([_items[i].lastPathComponent isEqual:_mark]) [self.tableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:i + 1 inSection:0] atScrollPosition:UITableViewScrollPositionMiddle animated:NO]; }
 - (void)load {
     NSError *e; NSArray *c = [NSFileManager.defaultManager contentsOfDirectoryAtURL:[NSURL fileURLWithPath:_path] includingPropertiesForKeys:@[NSURLIsDirectoryKey, NSURLFileSizeKey, NSURLContentModificationDateKey] options:_hidden ? 0 : NSDirectoryEnumerationSkipsHiddenFiles error:&e]; _dirs = [NSMutableDictionary dictionary];
     for (NSURL *u in c) { BOOL d = NO; [NSFileManager.defaultManager fileExistsAtPath:u.path isDirectory:&d]; _dirs[u.path] = @(d); } NSDictionary *D = _dirs;
@@ -54,7 +62,7 @@
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return _items.count + 1; }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p {
     UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"f"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"f"]; c.backgroundColor = KDBg(); c.textLabel.font = KDMono(15, NO); c.detailTextLabel.font = KDMono(12, NO); c.detailTextLabel.textColor = KDDim(); c.textLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    if (!p.row) { c.textLabel.text = @"../"; c.textLabel.textColor = KDDim(); c.detailTextLabel.text = nil; return c; } NSURL *u = _items[p.row - 1]; BOOL d = [_dirs[u.path] boolValue]; c.textLabel.text = d ? [u.lastPathComponent stringByAppendingString:@"/"] : u.lastPathComponent; c.textLabel.textColor = d ? KDOrange() : KDText();
+    if (!p.row) { c.textLabel.text = @"../"; c.textLabel.textColor = KDDim(); c.detailTextLabel.text = nil; return c; } NSURL *u = _items[p.row - 1]; if ([u.lastPathComponent isEqual:_mark]) c.backgroundColor = KDSel(); BOOL d = [_dirs[u.path] boolValue]; c.textLabel.text = d ? [u.lastPathComponent stringByAppendingString:@"/"] : u.lastPathComponent; c.textLabel.textColor = d ? KDOrange() : KDText();
     NSNumber *z; [u getResourceValue:&z forKey:NSURLFileSizeKey error:nil]; c.detailTextLabel.text = d ? nil : [NSByteCountFormatter stringFromByteCount:z.longLongValue countStyle:NSByteCountFormatterCountStyleFile]; return c;
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p { [t deselectRowAtIndexPath:p animated:YES]; NSString *x = p.row ? _items[p.row - 1].path : _path.stringByDeletingLastPathComponent; [self.navigationController pushViewController:!p.row || [_dirs[x] boolValue] ? [[KDFilesVC alloc] initWithPath:x] : [[KDEditorVC alloc] initWithPath:x] animated:YES]; }

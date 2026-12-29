@@ -11,6 +11,8 @@
 }
 static NSMutableSet<NSNumber *> *alive;   // processes not reaped yet, so their ids can't have been reused
 + (void)initialize { if (self == KDSession.class) alive = [NSMutableSet set]; }
+// What Claude can't know by itself: how the app shows files.
+static NSString *const KDAbout = @"You are running inside Claude Deck, an iPad app for Claude Code. In your answers, the path of an existing file or folder in backticks becomes a link that opens it in the app's Files section. When you made a file that the user should look at, or they ask where a file is, put its full path alone in a code block, one path per line: the app shows a \"show in Files\" button below it. Then there is no need to explain how to find the file.";
 - (instancetype)init {
     if ((self = [super init])) { _in = -1; _pending = [NSMutableDictionary dictionary]; _writer = dispatch_queue_create("claudedeck.stdin", DISPATCH_QUEUE_SERIAL); }
     return self;
@@ -31,7 +33,7 @@ static NSMutableSet<NSNumber *> *alive;   // processes not reaped yet, so their 
     int i[2], o[2], e[2];
     if (pipe(i)) return; if (pipe(o)) { close(i[0]); close(i[1]); return; } if (pipe(e)) { close(i[0]); close(i[1]); close(o[0]); close(o[1]); return; }
     NSMutableArray *a = [@[KD_CLAUDE, @"-p", @"--input-format", @"stream-json", @"--output-format", @"stream-json", @"--verbose",
-                           @"--include-partial-messages", @"--permission-prompt-tool", @"stdio"] mutableCopy];
+                           @"--include-partial-messages", @"--permission-prompt-tool", @"stdio", @"--append-system-prompt", KDAbout] mutableCopy];
     if (_model.length) [a addObjectsFromArray:@[@"--model", [KDModels modelOf:_model]]];
     if (_effort.length) [a addObjectsFromArray:@[@"--effort", _effort]];
     if (_allowBypass) [a addObject:@"--allow-dangerously-skip-permissions"];

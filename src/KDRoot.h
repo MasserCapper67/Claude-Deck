@@ -13,6 +13,7 @@
 - (void)permissions:(NSInteger)page;                 // see KDPermsVC
 - (void)terminal:(NSString *)command cwd:(NSString *)cwd;
 - (void)typeInTerminal:(NSString *)command cwd:(NSString *)cwd;   // without running it
+- (void)showFile:(NSString *)path;                   // in the Files section; a full path, perhaps with :LINE
 - (void)dress;                                       // puts on the colours of the open chat, if they are new
 - (void)chatChanged;                                 // refresh the sidebar
 - (void)restart;                                     // quits and opens again with the same chats, in the newest version
