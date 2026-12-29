@@ -1,0 +1,11 @@
+name: Idea
+description: Something Claude Deck could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: Describe what you're trying to get done. How it could look is optional.
+    validations:
+      required: true

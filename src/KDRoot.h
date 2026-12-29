@@ -8,7 +8,7 @@
 - (void)openSession:(NSString *)sid cwd:(NSString *)cwd path:(NSString *)path;
 - (void)showChat:(KDChatVC *)c;
 - (void)closeChat:(KDChatVC *)c;
-- (void)show:(NSString *)tab;                        // chat changes files terminal control device
+- (void)show:(NSString *)tab;                        // chat changes files terminal control device setup
 - (void)usage:(NSInteger)page;                       // 0 usage, 1 context, 2 stats
 - (void)permissions:(NSInteger)page;                 // see KDPermsVC
 - (void)terminal:(NSString *)command cwd:(NSString *)cwd;

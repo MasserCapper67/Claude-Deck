@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Problems with Claude Code itself on iOS
+    url: https://github.com/MasserCapper67/Claude-Deck#2-claude-code
+    about: If `claude` doesn't start in a terminal either, ask the project you installed it from.

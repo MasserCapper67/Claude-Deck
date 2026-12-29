@@ -23,7 +23,7 @@ static NSMutableSet<NSNumber *> *alive;   // processes not reaped yet, so their 
 }
 - (void)start {
     if (_running) return;
-    if (![NSFileManager.defaultManager isExecutableFileAtPath:KD_CLAUDE]) { [_delegate session:self exited:127 error:@"Claude Code isn't installed on this device. Claude Deck's page on GitHub explains how to get it."]; return; }
+    if (![NSFileManager.defaultManager isExecutableFileAtPath:KD_CLAUDE]) { [_delegate session:self exited:127 error:@"Claude Code isn't installed on this device. Open Setup in the sidebar to get it."]; return; }
     NSMutableDictionary *env = [@{@"CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": @"1"} mutableCopy];
     if ([KDModels isOther:_model]) {   // address and key together or not at all: with the address alone, Claude Code would send the Claude sign-in there
         NSDictionary *p = [KDModels environmentOf:_model]; if (!p) { [_delegate session:self exited:1 error:@"This model isn't set up any more. Tap the model button to choose another one or to add it again."]; return; } [env addEntriesFromDictionary:p];

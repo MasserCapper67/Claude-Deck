@@ -1,0 +1,55 @@
+name: Something doesn't work
+description: A crash, an error or something that behaves wrongly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for reporting this. **Issues are public**, so remove names, keys and private code from texts and screenshots first."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead? Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and iOS version
+      placeholder: iPad Air 3, iPadOS 15.3.1
+    validations:
+      required: true
+  - type: input
+    id: jailbreak
+    attributes:
+      label: Jailbreak
+      placeholder: Dopamine 2.4
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Claude Deck version
+      placeholder: 1.10.0
+    validations:
+      required: true
+  - type: dropdown
+    id: file
+    attributes:
+      label: Which file did you install?
+      options: [.deb, .ipa with TrollStore]
+    validations:
+      required: true
+  - type: dropdown
+    id: claude
+    attributes:
+      label: Where does your Claude Code come from?
+      options: [CCForiOS, owngoal-dev/claude, Somewhere else, It isn't installed yet]
+    validations:
+      required: true
+  - type: checkboxes
+    id: terminal
+    attributes:
+      label: Does it also happen without Claude Deck?
+      options:
+        - label: "I tried `claude` in a terminal app and it works there"

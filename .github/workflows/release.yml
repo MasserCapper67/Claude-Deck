@@ -9,13 +9,14 @@ concurrency:
   group: release
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       THEOS: ${{ github.workspace }}/../theos
       THEOS_COMMIT: 5280bd038207e14f8bd76f5417aa2fe641c03228
       SDKS_COMMIT: 4e758fde09452752d94494591eba65624e4aa56e
       GH_TOKEN: ${{ github.token }}
+      THEOS_PLATFORM_DEB_COMPRESSION_TYPE: gzip # the default needs xz, which the Mac may not have
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -38,7 +39,12 @@ jobs:
       - name: Get Theos and the iOS SDK
         run: |
           set -euo pipefail
-          brew install ldid xz
+          # Homebrew no longer supports Intel Macs, so ldid comes straight from its makers
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/ldid" https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64
+          echo "d15baf446b7908b202210f3d852e8ba794c6fba4d7f83fe55f9db89b2a2ff9f6  $RUNNER_TEMP/bin/ldid" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/bin/ldid"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           git init -q "$THEOS" && cd "$THEOS"
           git fetch -q --depth 1 https://github.com/theos/theos "$THEOS_COMMIT" && git checkout -q FETCH_HEAD
           git submodule update -q --init --recursive --depth 1
