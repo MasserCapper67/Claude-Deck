@@ -1,16 +1,18 @@
 #import "KDTheme.h"
+#import "KDLook.h"
 CGFloat KDFontSize = 14;
 UIColor *KDHex(uint32_t v) { return [UIColor colorWithRed:((v>>16)&255)/255.0 green:((v>>8)&255)/255.0 blue:(v&255)/255.0 alpha:1]; }
-UIColor *KDBg(void) { return KDHex(0x141413); }
-UIColor *KDPanel(void) { return KDHex(0x1F1E1C); }
-UIColor *KDText(void) { return KDHex(0xF0EEE6); }
-UIColor *KDDim(void) { return KDHex(0x918F87); }
-UIColor *KDOrange(void) { return KDHex(0xD97757); }
+UIColor *KDBg(void) { return KDInkColor(KDInkBg); }
+UIColor *KDPanel(void) { return KDInkColor(KDInkPanel); }
+UIColor *KDText(void) { return KDInkColor(KDInkText); }
+UIColor *KDDim(void) { return KDInkColor(KDInkDim); }
+UIColor *KDOrange(void) { return KDInkColor(KDInkAccent); }
 UIColor *KDGreen(void) { return KDHex(0x4EBA65); }
 UIColor *KDRed(void) { return KDHex(0xFF6B80); }
-UIColor *KDBlue(void) { return KDHex(0xB1B9F9); }
+UIColor *KDBlue(void) { return KDInkColor(KDInkLink); }
 UIColor *KDYellow(void) { return KDHex(0xFFC107); }
-UIColor *KDLine(void) { return KDHex(0x45433E); }
+UIColor *KDLine(void) { return KDInkColor(KDInkLine); }
+UIColor *KDSel(void) { return KDInkColor(KDInkSel); }
 UIFont *KDMono(CGFloat s, BOOL b) { return [UIFont monospacedSystemFontOfSize:s weight:b ? UIFontWeightBold : UIFontWeightRegular]; }
 UIFont *KDBlockFont(CGFloat s) { return [UIFont fontWithName:@"Menlo-Regular" size:s] ?: KDMono(s, NO); }
 NSAttributedString *KDStr(NSString *s, UIColor *c) { return [[NSAttributedString alloc] initWithString:s ?: @"" attributes:@{NSFontAttributeName: KDMono(KDFontSize, NO), NSForegroundColorAttributeName: c}]; }
@@ -84,7 +86,7 @@ UIPasteboard *KDPasteboard(void) {
 #endif
 }
 void KDToast(UIView *v, NSString *t) {
-    UILabel *l = [UILabel new]; l.text = [NSString stringWithFormat:@"  %@  ", t]; l.font = KDMono(13, NO); l.textColor = KDText(); l.backgroundColor = KDHex(0x2A2926); l.layer.borderColor = KDOrange().CGColor; l.layer.borderWidth = 1; l.layer.cornerRadius = 6; l.clipsToBounds = YES; l.userInteractionEnabled = NO; l.translatesAutoresizingMaskIntoConstraints = NO; [v addSubview:l];
+    UILabel *l = [UILabel new]; l.text = [NSString stringWithFormat:@"  %@  ", t]; l.font = KDMono(13, NO); l.textColor = KDText(); l.backgroundColor = KDSel(); l.layer.borderColor = KDOrange().CGColor; l.layer.borderWidth = 1; l.layer.cornerRadius = 6; l.clipsToBounds = YES; l.userInteractionEnabled = NO; l.translatesAutoresizingMaskIntoConstraints = NO; [v addSubview:l];
     [NSLayoutConstraint activateConstraints:@[[l.centerXAnchor constraintEqualToAnchor:v.centerXAnchor], [l.topAnchor constraintEqualToAnchor:v.safeAreaLayoutGuide.topAnchor constant:14], [l.heightAnchor constraintEqualToConstant:34], [l.widthAnchor constraintLessThanOrEqualToAnchor:v.widthAnchor constant:-24]]];
     UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification, t); [UIView animateWithDuration:.3 delay:1.2 options:0 animations:^{ l.alpha = 0; } completion:^(BOOL f) { [l removeFromSuperview]; }];
 }

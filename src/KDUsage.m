@@ -1,11 +1,13 @@
 #import "KDUsage.h"
+#import "KDModels.h"
 #import "KDTheme.h"
+#import "KDLook.h"
 #import "KDRoot.h"
 #import "KDChatVC.h"
 // Colours, wording and layout were recorded from the real screens (2.1.358): see tests/record.
 #define GREY KDHex(0xA8A8A8)
-#define FILL KDHex(0xB1B9F9)
-#define TRACK KDHex(0x505370)
+#define FILL KDBlue()
+#define TRACK KDInkColor(KDInkTrack)
 #define DICT(x) ([(x) isKindOfClass:NSDictionary.class] ? (NSDictionary *)(x) : nil)
 #define ARR(x) ([(x) isKindOfClass:NSArray.class] ? (NSArray *)(x) : nil)
 #define NUM(x) ([(x) isKindOfClass:NSNumber.class] ? (NSNumber *)(x) : nil)
@@ -112,6 +114,7 @@ static NSDateFormatter *english(NSString *format) { NSDateFormatter *f = [NSDate
 }
 - (void)usagePage {
     [self lights]; NSDictionary *l = DICT(_usage[@"rate_limits"]); __weak typeof(self) w = self;
+    KDProvider *op = [KDModels providerOf:KDRoot.shared.chat.session.model]; if (op) { [self text:KDStr([NSString stringWithFormat:@"This chat uses %@. %@ bills it, and it doesn't count towards your Claude plan. See their website for the cost and what is left.", [KDRoot.shared.chat modelName], op.name], KDText())]; [self gap:14]; }
     if (!_usage) { [self text:KDStr(_usageError ? [@"Couldn't load usage data: " stringByAppendingString:_usageError] : @"✻ Loading usage…", _usageError ? KDRed() : GREY)]; return; }
     if (l) {
         double D = 86400; [self limit:@"Current session" info:l[@"five_hour"] window:5 * 3600]; [self limit:@"Current week (all models)" info:l[@"seven_day"] window:7 * D]; [self limit:@"Current week (Opus only)" info:l[@"seven_day_opus"] window:7 * D]; [self limit:@"Current week (Sonnet only)" info:l[@"seven_day_sonnet"] window:7 * D];
@@ -119,7 +122,7 @@ static NSDateFormatter *english(NSString *format) { NSDateFormatter *f = [NSDate
         NSDictionary *x = DICT(l[@"extra_usage"]); if (x) { [self head:@"Usage credits"]; if (![x[@"is_enabled"] boolValue]) [self text:KDStr(@"Usage credits are off · /usage-credits to turn them on", GREY)]; else { NSNumber *u = NUM(x[@"utilization"]); if (u) [self bar:u.doubleValue now:-1 color:[self heat:u.doubleValue] label:@"Usage credits" trail:[NSString stringWithFormat:@"%.0f%% used", u.doubleValue]]; else [self text:KDStr(@"Usage credits are on", GREY)]; } }
         NSArray *b = ARR(DICT(l[@"seven_day_breakdown"])[@"rows"]); NSMutableArray *show = [NSMutableArray array]; for (NSDictionary *r in b) if ([NUM(r[@"percent"]) doubleValue] > 0) [show addObject:r];
         if (show.count) { [self head:@"Where this week went"]; for (NSDictionary *r in show) [self share:STRING(r[@"display_name"]) pct:[r[@"percent"] doubleValue]]; }
-    } else [self text:KDStr(@"This account has no plan limits to show.", GREY)];
+    } else if (!op) [self text:KDStr(@"This account has no plan limits to show.", GREY)];
     NSDictionary *bh = DICT(_usage[@"behaviors"]), *p = DICT(bh[_week ? @"week" : @"day"]);
     if (bh) {
         [self head:@"What's contributing to your usage?"]; [self text:KDStr(@"Approximate · sessions on this iPad only", GREY)]; [self pills:@[@"Last 24h", @"Last 7d"] on:_week pick:^(NSInteger i) { typeof(self) s = w; s->_week = i; [s redraw]; }]; BOOL any = NO;
@@ -128,7 +131,7 @@ static NSDateFormatter *english(NSString *format) { NSDateFormatter *f = [NSDate
         if (!any) [self text:KDStr(@"Nothing in this period yet.", GREY)];
     }
     NSDictionary *s = DICT(_usage[@"session"]); if (s) {
-        [self head:@"This chat"]; [self row:@"Estimated cost" value:[NSString stringWithFormat:@"$%.4f at API prices", [NUM(s[@"total_cost_usd"]) doubleValue]]]; [self row:@"Total duration (API)" value:duration([NUM(s[@"total_api_duration_ms"]) doubleValue] / 1000)]; [self row:@"Total duration (wall)" value:duration([NUM(s[@"total_duration_ms"]) doubleValue] / 1000)];
+        [self head:@"This chat"]; if (!op) [self row:@"Estimated cost" value:[NSString stringWithFormat:@"$%.4f at API prices", [NUM(s[@"total_cost_usd"]) doubleValue]]]; [self row:@"Total duration (API)" value:duration([NUM(s[@"total_api_duration_ms"]) doubleValue] / 1000)]; [self row:@"Total duration (wall)" value:duration([NUM(s[@"total_duration_ms"]) doubleValue] / 1000)];
         [self row:@"Total code changes" value:[NSString stringWithFormat:@"%@ lines added, %@ lines removed", NUM(s[@"total_lines_added"]) ?: @0, NUM(s[@"total_lines_removed"]) ?: @0]]; NSDictionary *mu = DICT(s[@"model_usage"]);
         for (NSString *m in mu) { NSDictionary *u = DICT(mu[m]); long long (^g)(NSString *, NSString *) = ^long long(NSString *a, NSString *b) { return [(NUM(u[a]) ?: NUM(u[b])) longLongValue]; }; [self row:modelName(m) value:[NSString stringWithFormat:@"%@ input, %@ output, %@ cache read, %@ cache write", KDTokens(g(@"inputTokens", @"input_tokens")), KDTokens(g(@"outputTokens", @"output_tokens")), KDTokens(g(@"cacheReadInputTokens", @"cache_read_input_tokens")), KDTokens(g(@"cacheCreationInputTokens", @"cache_creation_input_tokens"))]]; }
     }
@@ -139,7 +142,7 @@ static NSDateFormatter *english(NSString *format) { NSDateFormatter *f = [NSDate
 }
 static UIColor *category(NSDictionary *c) {
     static NSDictionary *m; if (!m) m = @{@"promptBorder": @0x888888, @"inactive": @0xA8A8A8, @"claude": @0xD77757, @"warning": @0xFFC107, @"permission": @0xB1B9F9, @"purple_FOR_SUBAGENTS_ONLY": @0x857FBD, @"cyan_FOR_SUBAGENTS_ONLY": @0x0891B2, @"green_FOR_SUBAGENTS_ONLY": @0x16A34A, @"red_FOR_SUBAGENTS_ONLY": @0xDC2626, @"blue_FOR_SUBAGENTS_ONLY": @0x2563EB, @"yellow_FOR_SUBAGENTS_ONLY": @0xCA8A04, @"orange_FOR_SUBAGENTS_ONLY": @0xEA580C, @"pink_FOR_SUBAGENTS_ONLY": @0xDB2777};
-    NSNumber *v = m[STRING(c[@"color"]) ?: @""]; return v ? KDHex(v.unsignedIntValue) : KDHex(0xA8A8A8);
+    NSNumber *v = m[STRING(c[@"color"]) ?: @""]; return [c[@"color"] isEqual:@"claude"] ? KDClaudeOr(0xD77757) : v ? KDHex(v.unsignedIntValue) : KDHex(0xA8A8A8);
 }
 /// One square of the grid: a stack of two discs, one disc when it is only partly used, corners when free, a crossed box for the buffer.
 static void piece(CGRect r, NSString *kind, UIColor *c, double full) {
@@ -166,7 +169,7 @@ static void piece(CGRect r, NSString *kind, UIColor *c, double full) {
     if (!_stats) { [self text:KDStr(@"✻ Loading your Claude Code stats…", GREY)]; [self loadStats]; return; } if (!_stats.rows.count) { [self text:KDStr(@"No stats yet\nStats appear after your first conversation", GREY)]; return; }
     NSDictionary *days = _stats.days; NSCalendar *cal = [[NSCalendar alloc] initWithCalendarIdentifier:NSCalendarIdentifierGregorian]; NSDateFormatter *key = english(@"yyyy-MM-dd"), *mon = english(@"MMM"); NSDate *today = [cal startOfDayForDate:NSDate.date]; __weak typeof(self) w = self;
     NSArray *vals = [days.allValues sortedArrayUsingSelector:@selector(compare:)]; double top = [vals.lastObject doubleValue]; CGFloat avail = MIN(860, (_width ?: 700) - 36), left = 40; NSInteger weeks = 53; CGFloat cell = floor((avail - left) / weeks); if (cell < 9) { cell = 9; weeks = (avail - left) / cell; } CGFloat c = cell; NSInteger N = weeks;
-    UIColor *(^shade)(double) = ^(double v) { double f = top ? v / top : 0; return [KDHex(0xDA7756) colorWithAlphaComponent:f > .75 ? 1 : f > .5 ? .75 : f > .25 ? .5 : .3]; };
+    UIColor *(^shade)(double) = ^(double v) { double f = top ? v / top : 0; return [KDClaudeOr(0xDA7756) colorWithAlphaComponent:f > .75 ? 1 : f > .5 ? .75 : f > .25 ? .5 : .3]; };
     NSInteger wd = [cal component:NSCalendarUnitWeekday fromDate:today] - 1; NSDate *start = [cal dateByAddingUnit:NSCalendarUnitDay value:-(wd + 7 * (N - 1)) toDate:today options:0];
     [_body addArrangedSubview:[[KDDraw alloc] initWithHeight:22 + 7 * c + 26 label:@"Activity over the last year" paint:^(CGSize s) {
         NSDictionary *a = @{NSFontAttributeName: KDMono(11, NO), NSForegroundColorAttributeName: GREY}; NSInteger lastM = -1; CGFloat lastX = -100;
@@ -179,7 +182,7 @@ static void piece(CGRect r, NSString *kind, UIColor *c, double full) {
     for (NSDictionary *r in _stats.rows) { if ([r[@"day"] compare:from] == NSOrderedAscending) continue; long long v[4] = {[r[@"in"] longLongValue], [r[@"out"] longLongValue], [r[@"read"] longLongValue], [r[@"write"] longLongValue]}, n = 0; for (int i = 0; i < 4; i++) { T[i] += v[i]; n += v[i]; } models[r[@"model"]] = @([models[r[@"model"]] longLongValue] + n); [ses addObject:r[@"session"]]; }
     long long all = T[0] + T[1] + T[2] + T[3]; NSArray *mk = [models keysSortedByValueUsingComparator:^(id a, id b) { return [b compare:a]; }]; NSMutableArray *dk = [NSMutableArray array]; for (NSString *d in days) if ([d compare:from] != NSOrderedAscending) [dk addObject:d]; [dk sortUsingSelector:@selector(compare:)]; if (!dk.count) { [self text:KDStr(@"Nothing in this period.", GREY)]; return; }
     NSInteger best = 0, run = 0; NSDate *prev = nil; NSString *busy = dk[0]; for (NSString *d in dk) { NSDate *x = [key dateFromString:d]; run = prev && [cal components:NSCalendarUnitDay fromDate:prev toDate:x options:0].day == 1 ? run + 1 : 1; best = MAX(best, run); prev = x; if ([days[d] longLongValue] > [days[busy] longLongValue]) busy = d; } NSInteger gap = [cal components:NSCalendarUnitDay fromDate:prev toDate:today options:0].day, cur = gap <= 1 ? run : 0, total = span ?: [cal components:NSCalendarUnitDay fromDate:[key dateFromString:dk[0]] toDate:today options:0].day + 1;
-    NSString *(^dd)(NSInteger) = ^(NSInteger n) { return [NSString stringWithFormat:@"%ld %@", (long)n, n == 1 ? @"day" : @"days"]; }; UIColor *O = KDHex(0xD77757); void (^kv)(NSString *, NSString *) = ^(NSString *k, NSString *v) { [w text:[w s:@[[[k stringByAppendingString:@":"] stringByPaddingToLength:19 withString:@" " startingAtIndex:0], KDText(), v, O]]]; }; [self gap:14];
+    NSString *(^dd)(NSInteger) = ^(NSInteger n) { return [NSString stringWithFormat:@"%ld %@", (long)n, n == 1 ? @"day" : @"days"]; }; UIColor *O = KDClaudeOr(0xD77757); void (^kv)(NSString *, NSString *) = ^(NSString *k, NSString *v) { [w text:[w s:@[[[k stringByAppendingString:@":"] stringByPaddingToLength:19 withString:@" " startingAtIndex:0], KDText(), v, O]]]; }; [self gap:14];
     kv(@"Favorite model", modelName(mk[0])); kv(@"Total tokens", KDTokens(all)); kv(@"Sessions", @(ses.count).stringValue); kv(@"Active days", [NSString stringWithFormat:@"%lu/%ld", (unsigned long)dk.count, (long)total]); kv(@"Most active day", [english(@"MMM d") stringFromDate:[key dateFromString:busy]]); kv(@"Longest streak", dd(best)); kv(@"Current streak", dd(cur));
     [self text:KDStr([NSString stringWithFormat:@"Input %@ · Output %@ · Cache read %@ · Cache write %@", KDTokens(T[0]), KDTokens(T[1]), KDTokens(T[2]), KDTokens(T[3])], GREY)];
     [self head:@"Models"]; for (NSString *m in mk) [self share:modelName(m) pct:all ? 100. * [models[m] longLongValue] / all : 0]; [self gap:16]; [self text:KDStr(@"Counted from the conversations saved on this iPad.", KDDim())];

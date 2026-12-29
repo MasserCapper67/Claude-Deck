@@ -4,6 +4,7 @@
 #import "KDRoot.h"
 #import "KDChatVC.h"
 #import "KDProcess.h"
+#import "KDModels.h"
 #import <mach/mach.h>
 #import <sys/sysctl.h>
 #import <sys/mount.h>
@@ -51,13 +52,25 @@ static KDRow *row(NSString *t, NSString *d, UIColor *c, void (^tap)(void)) { KDR
     __weak typeof(self) w = self; KDChatVC *c = KDRoot.shared.chat; UIAlertController *a = [UIAlertController alertControllerWithTitle:n message:nil preferredStyle:UIAlertControllerStyleAlert]; void (^h)(NSDictionary *, NSString *) = ^(NSDictionary *r, NSString *e) { if (e) KDAlert(w, @"That didn't work", e); [w mcp]; };
     [a addAction:[UIAlertAction actionWithTitle:@"Reconnect" style:0 handler:^(UIAlertAction *x) { [c.session control:@{@"subtype": @"mcp_reconnect", @"serverName": n} done:h]; }]]; [a addAction:[UIAlertAction actionWithTitle:off ? @"Enable" : @"Disable" style:0 handler:^(UIAlertAction *x) { [c.session control:@{@"subtype": @"mcp_toggle", @"serverName": n, @"enabled": @(off)} done:h]; }]]; [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil];
 }
+- (void)form:(KDProvider *)p preset:(BOOL)b { __weak typeof(self) w = self; [self presentViewController:[[KDModelForm alloc] initWith:p preset:b done:^(KDProvider *n) {   // a running process keeps the old key; the next message starts a new one
+        for (KDChatVC *c in KDRoot.shared.chats) if (!c.busy && [KDModels providerOf:c.session.model] == n) [c.session stop]; [KDRoot.shared chatChanged]; [w draw]; }] animated:YES completion:nil]; }
+- (void)provider:(KDProvider *)p preset:(BOOL)b {
+    __weak typeof(self) w = self; UIAlertController *a = [UIAlertController alertControllerWithTitle:p.name message:p.url preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:b ? @"Change the key" : @"Edit" style:0 handler:^(UIAlertAction *x) { [w form:p preset:b]; }]]; [a addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { [w removeProvider:p]; }]]; [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:a animated:YES completion:nil];
+}
+- (void)removeProvider:(KDProvider *)p {
+    for (KDChatVC *c in KDRoot.shared.chats) if ([KDModels providerOf:c.session.model] == p && c.busy) { KDAlert(self, @"It is still working", [NSString stringWithFormat:@"A chat with %@ is busy. Wait for it to finish or stop it first.", p.name]); return; }
+    [KDModels remove:p.pid]; for (KDChatVC *c in KDRoot.shared.chats) if ([c.session.model hasPrefix:[NSString stringWithFormat:@"other/%@/", p.pid]]) [c setModel:[NSUserDefaults.standardUserDefaults stringForKey:@"model"] ?: @"default"]; [self draw];
+}
 - (void)edit:(NSString *)p {
     __weak typeof(self) w = self; void (^open)(void) = ^{ [w.navigationController pushViewController:[[KDEditorVC alloc] initWithPath:p] animated:YES]; }; if ([NSFileManager.defaultManager fileExistsAtPath:p]) { open(); return; }
     KDConfirm(self, @"File doesn't exist yet", KDShortPath(p), @"Create it", ^{ NSError *e; [NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil]; if ([[p.pathExtension isEqual:@"json"] ? @"{}\n" : @"" writeToFile:p atomically:YES encoding:4 error:&e]) open(); else KDAlert(w, @"Couldn't create it", e.localizedDescription); });
 }
 - (void)draw {
     KDRoot *R = KDRoot.shared; KDChatVC *c = R.chat; KDSession *S = c.session; __weak typeof(self) w = self; NSMutableArray *out = [NSMutableArray array]; NSArray *wait = @[row(@"Loading…", nil, KDDim(), nil)]; NSString *cwd = S.cwd ?: KD_HOME; void (^term)(NSString *) = ^(NSString *x) { [c openInTerminal:x]; };
-    [out addObject:@[@"THIS CHAT", @[row([@"Model: " stringByAppendingString:S.model ?: @"default"], nil, nil, ^{ [c pickModel]; }), row([NSString stringWithFormat:@"Effort: %@%@", S.effort ?: @"default", S.ultracode ? @" + ultracode" : @""], nil, S.ultracode || S.effort ? KDEffortColor(S.ultracode ? @"ultracode" : S.effort) : nil, ^{ [c pickEffort]; }), row([@"Permission mode: " stringByAppendingString:S.mode ?: @"default"], nil, nil, ^{ [c pickMode]; }), row(@"Permission rules", @"Allow, ask, deny, auto mode and workspace", nil, ^{ [R permissions:2]; }), row(@"Folder", KDShortPath(cwd), nil, nil)]]];
+    [out addObject:@[@"THIS CHAT", @[row([@"Model: " stringByAppendingString:[KDModels isOther:S.model] ? [c modelName] : S.model ?: @"default"], nil, nil, ^{ [c pickModel]; }), row([NSString stringWithFormat:@"Effort: %@%@", S.effort ?: @"default", S.ultracode ? @" + ultracode" : @""], nil, S.ultracode || S.effort ? KDEffortColor(S.ultracode ? @"ultracode" : S.effort) : nil, ^{ [c pickEffort]; }), row([@"Permission mode: " stringByAppendingString:S.mode ?: @"default"], nil, nil, ^{ [c pickMode]; }), row(@"Permission rules", @"Allow, ask, deny, auto mode and workspace", nil, ^{ [R permissions:2]; }), row(@"Folder", KDShortPath(cwd), nil, nil)]]];
+    NSMutableArray *om = [NSMutableArray array]; BOOL deep = NO; for (KDProvider *p in KDModels.providers) { BOOL ds = [p.pid isEqual:@"deepseek"]; if (ds) deep = YES; NSMutableArray *t = [NSMutableArray array]; for (NSString *m in p.models) [t addObject:[KDModels titleOf:[NSString stringWithFormat:@"other/%@/%@", p.pid, m]]]; [om addObject:row(p.name, [t componentsJoinedByString:@", "], KDGreen(), ^{ [w provider:p preset:ds]; })]; }
+    if (!deep) [om addObject:row(@"+ Add DeepSeek", @"Needs an API key from DeepSeek", KDOrange(), ^{ [w form:KDModels.deepSeek preset:YES]; })]; [om addObject:row(@"+ Add another model", @"Any service with an address for Claude Code", KDOrange(), ^{ [w form:[KDProvider new] preset:NO]; })]; [out addObject:@[@"OTHER MODELS", om]];
     [out addObject:@[@"USAGE", @[row(@"Plan limits and cost", @"Session and week limits, what uses them, this chat's cost", KDBlue(), ^{ [R usage:0]; }), row(@"Context window", @"What fills this chat's context", KDBlue(), ^{ [R usage:1]; }), row(@"Stats", @"Activity over the last year", KDBlue(), ^{ [R usage:2]; })]]]; [out addObject:@[@"MCP SERVERS", _mcp ?: wait]];
     NSMutableArray *cmds = [NSMutableArray array]; for (NSDictionary *x in c.info[@"commands"]) { NSString *n = x[@"name"]; if (![n isKindOfClass:NSString.class] || [n hasPrefix:@"__"]) continue; BOOL arg = [x[@"argumentHint"] length] > 0; [cmds addObject:row([@"/" stringByAppendingString:n], x[@"description"], KDBlue(), ^{ [R show:@"chat"]; if (arg) [c insert:[NSString stringWithFormat:@"/%@ ", n]]; else [c send:[@"/" stringByAppendingString:n]]; })]; }
     [out addObject:@[@"COMMANDS AND SKILLS", cmds.count ? cmds : wait]];

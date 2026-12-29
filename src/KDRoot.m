@@ -6,15 +6,23 @@
 #import "KDPerms.h"
 #import "KDStore.h"
 #import "KDUpdate.h"
+#import "KDLook.h"
+#import "KDModels.h"
+#import <objc/runtime.h>
 @interface KDSidebar : UITableViewController <UISearchResultsUpdating> - (void)reload; - (void)redraw; @property (copy) NSString *tab; @end
-@implementation KDRoot { KDSidebar *_side; UINavigationController *_nav; NSMutableDictionary<NSString *, UIViewController *> *_tabs; }
+@implementation KDRoot { KDSidebar *_side; UINavigationController *_nav; NSMutableDictionary<NSString *, UIViewController *> *_tabs; __weak KDLook *_shown; }
 static KDRoot *shared;
 + (instancetype)shared { return shared; }
 - (instancetype)init {
     if (!(self = [super initWithStyle:UISplitViewControllerStyleDoubleColumn])) return nil; shared = self; _chats = [NSMutableArray array]; _tabs = [NSMutableDictionary dictionary]; self.preferredDisplayMode = UISplitViewControllerDisplayModeOneBesideSecondary; self.preferredSplitBehavior = UISplitViewControllerSplitBehaviorTile; self.minimumPrimaryColumnWidth = 270; self.maximumPrimaryColumnWidth = 320;
-    _side = [[KDSidebar alloc] initWithStyle:UITableViewStylePlain]; _nav = [UINavigationController new]; [self setViewController:[[UINavigationController alloc] initWithRootViewController:_side] forColumn:UISplitViewControllerColumnPrimary]; [self setViewController:_nav forColumn:UISplitViewControllerColumnSecondary]; return self;
+    _side = [[KDSidebar alloc] initWithStyle:UITableViewStylePlain]; [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(dress) name:@"KDModels" object:nil]; _nav = [UINavigationController new]; [self setViewController:[[UINavigationController alloc] initWithRootViewController:_side] forColumn:UISplitViewControllerColumnPrimary]; [self setViewController:_nav forColumn:UISplitViewControllerColumnSecondary]; return self;
 }
-- (void)place:(UIViewController *)v tab:(NSString *)t { _side.tab = t; if (_nav.viewControllers.firstObject == v) [_nav popToRootViewControllerAnimated:NO]; else [_nav setViewControllers:@[v] animated:NO]; [self showColumn:UISplitViewControllerColumnSecondary]; [_side redraw]; }
+- (void)place:(UIViewController *)v tab:(NSString *)t { [KDLook settle]; _side.tab = t; if (_nav.viewControllers.firstObject == v) [_nav popToRootViewControllerAnimated:NO]; else [_nav setViewControllers:@[v] animated:NO]; [self showColumn:UISplitViewControllerColumnSecondary]; [_side redraw]; [self dress]; }
+/// The whole app wears the colours of the open chat. Screens that were hidden during a change catch up when they are shown.
+- (void)dress {
+    static char worn; KDLook *l = [KDModels lookOf:_chat.session.model]; UIViewController *v = _nav.viewControllers.firstObject; [KDLook wear:l]; BOOL now = _shown != l, move = now && _shown, late = v && objc_getAssociatedObject(v, &worn) != l; if (v) objc_setAssociatedObject(v, &worn, l, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    _shown = l; if (now || late) { UIWindow *a = self.viewIfLoaded.window, *b = _chat.viewIfLoaded.window; [a layoutIfNeeded]; NSMutableArray *w = [NSMutableArray array]; if (a) [w addObject:a]; if (b && b != a) [w addObject:b]; if (move && w.count) [KDLook change:w]; else { [KDLook settle]; for (UIWindow *x in w) [KDLook repaint:x]; } } else if (v.viewIfLoaded) KDBorders(v.view);
+}
 - (KDChatVC *)newChat:(NSString *)cwd { KDChatVC *c = [[KDChatVC alloc] initWithCwd:cwd ?: _chat.session.cwd ?: KD_HOME sessionId:nil path:nil]; [_chats insertObject:c atIndex:0]; [self showChat:c]; return c; }
 - (void)openSession:(NSString *)sid cwd:(NSString *)cwd path:(NSString *)path {
     for (KDChatVC *c in _chats) if ([c.session.sessionId isEqual:sid]) { [self showChat:c]; return; }
@@ -75,8 +83,8 @@ static KDRoot *shared;
 - (void)tableView:(UITableView *)t willDisplayHeaderView:(UITableViewHeaderFooterView *)v forSection:(NSInteger)s { v.textLabel.font = KDMono(12, YES); v.textLabel.textColor = KDOrange(); }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p {
     UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"s"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"s"]; c.backgroundColor = KDPanel(); c.textLabel.font = KDMono(p.section ? 13 : 15, NO); c.textLabel.textColor = KDText(); c.detailTextLabel.font = KDMono(11, NO); c.detailTextLabel.textColor = KDDim(); c.detailTextLabel.text = nil; c.detailTextLabel.lineBreakMode = NSLineBreakByTruncatingMiddle; UIView *b = [UIView new]; b.backgroundColor = KDLine(); c.selectedBackgroundView = b; c.accessoryView = nil;
-    if (!p.section) { c.textLabel.text = _navs[p.row][1]; if ([_navs[p.row][0] isEqual:_tab]) { c.textLabel.textColor = KDOrange(); c.backgroundColor = KDHex(0x2A2926); } return c; }
-    if (p.section == 1) { KDChatVC *x = KDRoot.shared.chats[p.row]; NSString *st = x.background ? @"in background" : x.waiting ? @"needs you" : x.busy ? @"working" : x.session.running ? @"ready" : @"paused"; NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:@"● " attributes:@{NSForegroundColorAttributeName: x.waiting ? KDYellow() : x.busy || x.background ? KDOrange() : x.session.running ? KDGreen() : KDDim()}]; [a appendAttributedString:[[NSAttributedString alloc] initWithString:x.chatTitle ?: @"New chat"]]; c.textLabel.attributedText = a; c.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", st, KDShortPath(x.session.cwd)]; if (x == KDRoot.shared.chat && [_tab isEqual:@"chat"]) c.backgroundColor = KDHex(0x2A2926); return c; }
+    if (!p.section) { c.textLabel.text = _navs[p.row][1]; if ([_navs[p.row][0] isEqual:_tab]) { c.textLabel.textColor = KDOrange(); c.backgroundColor = KDSel(); } return c; }
+    if (p.section == 1) { KDChatVC *x = KDRoot.shared.chats[p.row]; NSString *st = x.background ? @"in background" : x.waiting ? @"needs you" : x.busy ? @"working" : x.session.running ? @"ready" : @"paused"; NSMutableAttributedString *a = [[NSMutableAttributedString alloc] initWithString:@"● " attributes:@{NSForegroundColorAttributeName: x.waiting ? KDYellow() : x.busy || x.background ? KDOrange() : x.session.running ? KDGreen() : KDDim()}]; [a appendAttributedString:[[NSAttributedString alloc] initWithString:x.chatTitle ?: @"New chat"]]; c.textLabel.attributedText = a; c.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@", st, KDShortPath(x.session.cwd)]; if (x == KDRoot.shared.chat && [_tab isEqual:@"chat"]) c.backgroundColor = KDSel(); return c; }
     KDSaved *x = _show[p.row]; static NSRelativeDateTimeFormatter *f; if (!f) { f = [NSRelativeDateTimeFormatter new]; f.unitsStyle = NSRelativeDateTimeFormatterUnitsStyleAbbreviated; } BOOL copy = [self isCopy:x]; c.textLabel.text = copy ? [@"↳ " stringByAppendingString:x.title] : x.title; if (copy) c.textLabel.textColor = KDDim();
     c.detailTextLabel.text = [NSString stringWithFormat:@"%@%@ · %@", copy ? @"  older copy · " : @"", x.background ? @"working in background" : -x.date.timeIntervalSinceNow < 5 ? @"now" : [f localizedStringForDate:x.date relativeToDate:NSDate.date], KDShortPath(x.cwd)];
     if (x.copies.count) { __weak typeof(self) w = self; BOOL open = [_wide containsObject:x.sessionId]; UIButton *m = KDButton(open ? @"−" : [NSString stringWithFormat:@"+%lu", (unsigned long)x.copies.count], KDDim(), ^{ [w toggle:x]; }); m.accessibilityLabel = open ? @"Hide older copies" : @"Show older copies"; [m sizeToFit]; c.accessoryView = m; }

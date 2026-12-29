@@ -4,7 +4,7 @@
 NSString *KDFirstProgram(NSArray<NSString *> *paths);   // the first one that can be run, or else the first one
 NSString *KDClaude(void);                               // Claude Code: a copy in the home folder wins over an installed package
 UIColor *KDHex(uint32_t rgb);
-UIColor *KDBg(void), *KDPanel(void), *KDText(void), *KDDim(void), *KDOrange(void), *KDGreen(void), *KDRed(void), *KDBlue(void), *KDYellow(void), *KDLine(void);
+UIColor *KDBg(void), *KDPanel(void), *KDText(void), *KDDim(void), *KDOrange(void), *KDGreen(void), *KDRed(void), *KDBlue(void), *KDYellow(void), *KDLine(void), *KDSel(void);   // from the look of the open chat (KDLook.h); KDOrange is its accent, KDSel the colour of what is chosen
 extern CGFloat KDFontSize;               // user adjustable
 UIFont *KDMono(CGFloat size, BOOL bold);
 UIFont *KDBlockFont(CGFloat size);       // Menlo: aligned block glyphs

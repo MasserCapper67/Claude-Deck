@@ -1,15 +1,16 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<link rel="stylesheet" href="xterm.css"><style>html,body{margin:0;height:100%;background:#141413;overflow:hidden}#t{position:absolute;inset:0}*{-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+<link rel="stylesheet" href="xterm.css"><style>:root{--bg:#141413;--fg:#F0EEE6;--accent:#D97757;--sel:#2A2926;--line:#45433E}html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}#t{position:absolute;inset:0}*{-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 /* Rows are redrawn all the time. A touch belongs to the element it began on, and is lost when that goes. */
 .xterm-rows,.xterm-rows *,.xterm-selection,.xterm-selection *{pointer-events:none!important}
-.hd{position:fixed;width:44px;z-index:20}.hd i{position:absolute;left:21px;width:2px;background:#D97757}.hd b{position:absolute;left:16px;width:12px;height:12px;border-radius:6px;background:#D97757}
+.hd{position:fixed;width:44px;z-index:20}.hd i{position:absolute;left:21px;width:2px;background:var(--accent)}.hd b{position:absolute;left:16px;width:12px;height:12px;border-radius:6px;background:var(--accent)}
 .hd.s i{top:12px;bottom:0}.hd.s b{top:4px}.hd.e i{top:0;bottom:12px}.hd.e b{bottom:4px}
-.bar{position:fixed;z-index:30;background:#2A2926;border:1px solid #D97757;border-radius:6px;font:14px Menlo,monospace;color:#F0EEE6}.bar span{padding:11px 15px;white-space:nowrap}.bar span+span{border-left:1px solid #45433E}</style></head><body><div id="t"></div>
+.bar{position:fixed;z-index:30;background:var(--sel);border:1px solid var(--accent);border-radius:6px;font:14px Menlo,monospace;color:var(--fg)}.bar span{padding:11px 15px;white-space:nowrap}.bar span+span{border-left:1px solid var(--line)}</style></head><body><div id="t"></div>
 <script src="xterm.js"></script><script src="xterm-addon-fit.js"></script><script>
 const post=m=>webkit.messageHandlers.pty.postMessage(m);
 const term=new Terminal({fontFamily:'Menlo, "SF Mono", monospace',fontSize:13,cursorBlink:true,scrollback:3000,theme:{background:'#141413',foreground:'#F0EEE6',cursor:'#D97757',selectionBackground:'#5a4a40',black:'#1F1E1C',red:'#FF6B80',green:'#4EBA65',yellow:'#FFC107',blue:'#8C97F0',magenta:'#FD5DB1',cyan:'#5FB8AC',white:'#F0EEE6',brightBlack:'#918F87'}});
 const fa=new FitAddon.FitAddon();term.loadAddon(fa);term.open(document.getElementById('t'));
 const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+function dress(c){const r=document.documentElement.style;for(const k of ['bg','fg','accent','sel','line'])r.setProperty('--'+k,c[k]);term.options.theme={...term.options.theme,background:c.bg,foreground:c.fg,white:c.fg,cursor:c.accent,black:c.panel,brightBlack:c.dim,selectionBackground:c.claude?'#5a4a40':c.line}}
 function put(b){term.write(bytes(b))}
 function fit(){fa.fit();post({cols:term.cols,rows:term.rows})}
 term.onData(d=>post({d}));

@@ -1,5 +1,6 @@
 #import "KDPanels.h"
 #import "KDTheme.h"
+#import "KDLook.h"
 #import "KDProcess.h"
 #import "KDUpdate.h"
 #import <WebKit/WebKit.h>
@@ -21,8 +22,12 @@
     for (UIView *v in @[_web, ks, pb]) { v.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:v]; } UILayoutGuide *g = self.view.safeAreaLayoutGuide; _bottom = [ks.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-6];
     [NSLayoutConstraint activateConstraints:@[[_web.topAnchor constraintEqualToAnchor:g.topAnchor constant:4], [_web.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:8], [_web.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-8], [_web.bottomAnchor constraintEqualToAnchor:ks.topAnchor constant:-6], [ks.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:8], [ks.trailingAnchor constraintEqualToAnchor:pb.leadingAnchor constant:-8], [pb.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-8], [pb.centerYAnchor constraintEqualToAnchor:ks.centerYAnchor],
         [k.leadingAnchor constraintEqualToAnchor:ks.contentLayoutGuide.leadingAnchor], [k.trailingAnchor constraintEqualToAnchor:ks.contentLayoutGuide.trailingAnchor], [k.topAnchor constraintEqualToAnchor:ks.contentLayoutGuide.topAnchor], [k.bottomAnchor constraintEqualToAnchor:ks.contentLayoutGuide.bottomAnchor], [ks.heightAnchor constraintEqualToAnchor:k.heightAnchor], _bottom]];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Restart" style:UIBarButtonItemStylePlain target:self action:@selector(restart)]; [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(kb:) name:UIKeyboardWillChangeFrameNotification object:nil];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Restart" style:UIBarButtonItemStylePlain target:self action:@selector(restart)]; [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(dress) name:KDLookChanged object:nil]; [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(kb:) name:UIKeyboardWillChangeFrameNotification object:nil];
     NSURL *d = [[NSURL fileURLWithPath:KDUpdate.resources isDirectory:YES] URLByAppendingPathComponent:@"term"]; [_web loadFileURL:[d URLByAppendingPathComponent:@"term.html"] allowingReadAccessToURL:d];
+}
+- (void)dress {   // the page starts in Claude's colours
+    KDLook *l = KDLook.current; self.view.backgroundColor = _web.backgroundColor = KDHex(l.bg); if (!_ready) return; NSString *(^h)(uint32_t) = ^(uint32_t c) { return [NSString stringWithFormat:@"#%06X", c]; };
+    NSData *d = [NSJSONSerialization dataWithJSONObject:@{@"bg": h(l.bg), @"fg": h(l.ink), @"accent": h(l.accent), @"panel": h(l.panel), @"sel": h(l.sel), @"line": h(l.line), @"dim": h(l.dim), @"claude": @([l.key isEqual:@"claude"])} options:0 error:nil]; [_web evaluateJavaScript:[NSString stringWithFormat:@"dress(%@)", [[NSString alloc] initWithData:d encoding:4]] completionHandler:nil];
 }
 - (void)kb:(NSNotification *)n { CGRect f = [self.view convertRect:[n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue] fromView:nil]; _bottom.constant = -6 - (f.size.height < 1 ? 0 : MAX(0, CGRectGetMaxY(self.view.bounds) - self.view.safeAreaInsets.bottom - f.origin.y)); [self.view layoutIfNeeded]; }
 - (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))d { d(a.request.URL.isFileURL ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel); }
@@ -46,7 +51,7 @@
     NSDictionary *b = m.body; if (![b isKindOfClass:NSDictionary.class]) return; if (b[@"d"]) { [self send:b[@"d"]]; return; }
     if ([b[@"copy"] isKindOfClass:NSString.class]) { KDPasteboard().string = b[@"copy"]; KDToast(self.view, @"Copied"); return; } if (b[@"paste"]) { [self pasteClip]; return; } if (b[@"tick"]) { [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred]; return; }
     if (b[@"busy"]) { KDPasteboard().string = _insert; _insert = nil; KDAlert(self, @"The terminal is busy", @"A program is running in it. The command is on the clipboard: tap paste when the prompt is back."); return; }
-    if (b[@"cols"]) { _cols = MAX(20, [b[@"cols"] intValue]); _rows = MAX(5, [b[@"rows"] intValue]); struct winsize z = {.ws_row = _rows, .ws_col = _cols}; if (_fd >= 0) ioctl(_fd, TIOCSWINSZ, &z); if (!_ready) { _ready = YES; if (_fd < 0) [self launch]; } }
+    if (b[@"cols"]) { _cols = MAX(20, [b[@"cols"] intValue]); _rows = MAX(5, [b[@"rows"] intValue]); struct winsize z = {.ws_row = _rows, .ws_col = _cols}; if (_fd >= 0) ioctl(_fd, TIOCSWINSZ, &z); if (!_ready) { _ready = YES; [self dress]; if (_fd < 0) [self launch]; } }
 }
 - (void)run:(NSString *)cmd cwd:(NSString *)cwd { _command = cmd; _cwd = cwd ?: KD_HOME; if (_ready) [self restart]; else (void)self.view; }
 - (BOOL)working { if (_fd < 0 || _pid <= 0) return NO; pid_t g = tcgetpgrp(_fd); return g > 0 && g != _pid; }   // something else than the shell itself has the terminal

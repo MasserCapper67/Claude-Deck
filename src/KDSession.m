@@ -1,6 +1,7 @@
 #import "KDSession.h"
 #import "KDProcess.h"
 #import "KDTheme.h"
+#import "KDModels.h"
 #import <signal.h>
 #import <sys/wait.h>
 #import <fcntl.h>
@@ -23,16 +24,20 @@ static NSMutableSet<NSNumber *> *alive;   // processes not reaped yet, so their 
 - (void)start {
     if (_running) return;
     if (![NSFileManager.defaultManager isExecutableFileAtPath:KD_CLAUDE]) { [_delegate session:self exited:127 error:@"Claude Code isn't installed on this device. Claude Deck's page on GitHub explains how to get it."]; return; }
+    NSMutableDictionary *env = [@{@"CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": @"1"} mutableCopy];
+    if ([KDModels isOther:_model]) {   // address and key together or not at all: with the address alone, Claude Code would send the Claude sign-in there
+        NSDictionary *p = [KDModels environmentOf:_model]; if (!p) { [_delegate session:self exited:1 error:@"This model isn't set up any more. Tap the model button to choose another one or to add it again."]; return; } [env addEntriesFromDictionary:p];
+    }
     int i[2], o[2], e[2];
     if (pipe(i)) return; if (pipe(o)) { close(i[0]); close(i[1]); return; } if (pipe(e)) { close(i[0]); close(i[1]); close(o[0]); close(o[1]); return; }
     NSMutableArray *a = [@[KD_CLAUDE, @"-p", @"--input-format", @"stream-json", @"--output-format", @"stream-json", @"--verbose",
                            @"--include-partial-messages", @"--permission-prompt-tool", @"stdio"] mutableCopy];
-    if (_model.length) [a addObjectsFromArray:@[@"--model", _model]];
+    if (_model.length) [a addObjectsFromArray:@[@"--model", [KDModels modelOf:_model]]];
     if (_effort.length) [a addObjectsFromArray:@[@"--effort", _effort]];
     if (_allowBypass) [a addObject:@"--allow-dangerously-skip-permissions"];
     [a addObjectsFromArray:@[@"--permission-mode", _mode ?: @"default"]];
     if (_resume && _sessionId) { [a addObjectsFromArray:@[@"--resume", _sessionId]]; if (_fork) [a addObject:@"--fork-session"]; }
-    pid_t pid = KDSpawn(a, _cwd, @{@"CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": @"1"}, i[0], o[1], e[1]);
+    pid_t pid = KDSpawn(a, _cwd, env, i[0], o[1], e[1]);
     close(i[0]); close(o[1]); close(e[1]);
     if (pid < 0) { close(i[1]); close(o[0]); close(e[0]); [_delegate session:self exited:-pid error:@(strerror(-pid))]; return; }
     @synchronized (alive) { [alive addObject:@(pid)]; }

@@ -7,8 +7,10 @@
 #import "KDStore.h"
 #import "KDProcess.h"
 #import "KDClawd.h"
+#import "KDLook.h"
 #import "KDRoot.h"
 #import "KDUpdate.h"
+#import "KDModels.h"
 #import <PhotosUI/PhotosUI.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <UserNotifications/UserNotifications.h>
@@ -85,7 +87,7 @@
 - (instancetype)initWithCwd:(NSString *)cwd sessionId:(NSString *)sid path:(NSString *)path {
     if ((self = [super init])) {
         _session = [KDSession new]; _session.delegate = self; _session.cwd = cwd; _session.sessionId = sid; _session.resume = sid != nil; _path = path; _transcript = [KDTranscript new]; _lastUsed = NSDate.date;
-        NSUserDefaults *d = NSUserDefaults.standardUserDefaults; _session.model = [d stringForKey:@"model"]; _session.effort = [d stringForKey:@"effort"]; if ([_session.effort isEqual:@"max"]) _session.effort = nil; NSString *m = [d stringForKey:@"mode"]; if (!m) { m = [KDSettings read:[KDClaudeDir() stringByAppendingPathComponent:@"settings.json"] error:nil][@"permissions"]; m = [m isKindOfClass:NSDictionary.class] ? ((NSDictionary *)m)[@"defaultMode"] : nil; BOOL ok = NO; for (NSArray *x in KDModes()) if ([x[0] isEqual:m]) ok = YES; if (!ok) m = nil; } _session.mode = [m isEqual:@"bypassPermissions"] || !m ? @"default" : m;
+        NSUserDefaults *d = NSUserDefaults.standardUserDefaults; _session.model = sid ? [KDModels defaultForSaved:path ?: [KDStore pathFor:sid]] : KDModels.defaultModel; _session.effort = [d stringForKey:@"effort"]; if ([_session.effort isEqual:@"max"]) _session.effort = nil; NSString *m = [d stringForKey:@"mode"]; if (!m) { m = [KDSettings read:[KDClaudeDir() stringByAppendingPathComponent:@"settings.json"] error:nil][@"permissions"]; m = [m isKindOfClass:NSDictionary.class] ? ((NSDictionary *)m)[@"defaultMode"] : nil; BOOL ok = NO; for (NSArray *x in KDModes()) if ([x[0] isEqual:m]) ok = YES; if (!ok) m = nil; } _session.mode = [m isEqual:@"bypassPermissions"] || !m ? @"default" : m;
         _prompts = [NSMutableArray array]; _images = [NSMutableArray array]; _ctx = -1; _bg = UIBackgroundTaskInvalid;
         NSData *c = [NSData dataWithContentsOfFile:INFO_CACHE]; if (c) _info = [NSJSONSerialization JSONObjectWithData:c options:0 error:nil];
         [self banner];
@@ -98,7 +100,8 @@
     NSString *v = _info[@"claude_code_version"], *plan = [_info[@"account"] isKindOfClass:NSDictionary.class] && [_info[@"account"][@"subscriptionType"] isKindOfClass:NSString.class] ? _info[@"account"][@"subscriptionType"] : nil;
     return [NSString stringWithFormat:@"Claude Code%@\n%@%@%@\n%@", v.length ? [@" v" stringByAppendingString:v] : @"", [self modelName], _session.effort.length ? [NSString stringWithFormat:@" with %@ effort", _session.effort] : @"", plan ? [@" · " stringByAppendingString:plan] : @"", KDShortPath(_session.cwd)];
 }
-- (void)headerChanged { KDItem *b = _transcript.items.firstObject; if (b.kind != KDKindBanner) return; b.text = [self headline]; [b invalidate]; _header.text = b.text; }
+- (void)headerChanged { KDItem *b = _transcript.items.firstObject; if (b.kind != KDKindBanner) return; b.text = [self headline]; [b invalidate]; _header.text = b.text; _header.look = self.look; }
+- (KDLook *)look { return [KDModels lookOf:_session.model]; }
 - (BOOL)waiting { return _prompts.count > 0; }
 
 #pragma mark Layout
@@ -106,10 +109,10 @@
     [super viewDidLoad]; self.view.backgroundColor = KDBg(); __weak typeof(self) w = self;
     _table = [UITableView new]; KDStyleTable(_table); _table.separatorStyle = UITableViewCellSeparatorStyleNone; _table.dataSource = self; _table.delegate = self; _table.rowHeight = UITableViewAutomaticDimension; _table.estimatedRowHeight = 60; _table.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive; [_table registerClass:KDCell.class forCellReuseIdentifier:@"c"];
     _status = [UILabel new]; _status.font = KDMono(13, NO); _status.textColor = KDOrange(); _status.hidden = YES;
-    _palette = [UITableView new]; KDStyleTable(_palette); _palette.backgroundColor = KDPanel(); _palette.dataSource = self; _palette.delegate = self; _palette.rowHeight = 44; _palette.hidden = YES; _palette.layer.borderWidth = 1; _palette.layer.borderColor = KDLine().CGColor; _palette.layer.cornerRadius = 6;
+    _palette = [UITableView new]; KDStyleTable(_palette); _palette.backgroundColor = KDPanel(); _palette.dataSource = self; _palette.delegate = self; _palette.rowHeight = 44; _palette.hidden = YES; _palette.layer.borderWidth = 1; KDBorder(_palette, KDLine()); _palette.layer.cornerRadius = 6;
     _promptHost = [UIView new]; _promptHost.hidden = YES;
     _attach = [UIStackView new]; _attach.spacing = 6; _attach.hidden = YES;
-    _box = [UIView new]; _box.layer.borderWidth = 1; _box.layer.cornerRadius = 6; _box.layer.borderColor = KDDim().CGColor;
+    _box = [UIView new]; _box.layer.borderWidth = 1; _box.layer.cornerRadius = 6; KDBorder(_box, KDDim());
     UILabel *gt = [UILabel new]; gt.text = @">"; gt.font = KDMono(15, YES); gt.textColor = KDDim();
     _input = [KDInput new]; _input.backgroundColor = UIColor.clearColor; _input.textColor = KDText(); _input.tintColor = KDOrange(); _input.font = KDMono(15, NO); _input.delegate = self; _input.autocorrectionType = UITextAutocorrectionTypeNo; _input.autocapitalizationType = UITextAutocapitalizationTypeNone; _input.smartQuotesType = UITextSmartQuotesTypeNo; _input.smartDashesType = UITextSmartDashesTypeNo; _input.keyboardAppearance = UIKeyboardAppearanceDark; _input.accessibilityLabel = @"Message Claude";
     _input.onSend = ^{ [w submit]; }; _input.onEsc = ^{ [w interrupt]; }; _input.onMode = ^{ [w cycleMode]; }; _input.onImage = ^(UIImage *i) { [w addImage:i]; };
@@ -151,7 +154,7 @@
 }
 - (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self fitInput]; BOOL small = self.view.bounds.size.width < 560; _bEffort.hidden = small; }
 - (void)fitInput { CGFloat h = MIN(170, MAX(38, [_input sizeThatFits:CGSizeMake(_input.bounds.size.width, 9999)].height)); if (fabs(h - _inputH.constant) > .5) _inputH.constant = h; }
-- (NSString *)modelName { NSString *m = _session.model.length ? _session.model : @"default"; for (NSDictionary *x in _info[@"models"]) if ([x[@"value"] isEqual:m]) return x[@"displayName"] ?: m; return m; }
+- (NSString *)modelName { if ([KDModels isOther:_session.model]) return [KDModels titleOf:_session.model]; NSString *m = _session.model.length ? _session.model : @"default"; for (NSDictionary *x in _info[@"models"]) if ([x[@"value"] isEqual:m]) return x[@"displayName"] ?: m; return m; }
 - (void)chrome {
     if (![_shownMode isEqual:_session.mode]) { _shownMode = _session.mode; [NSNotificationCenter.defaultCenter postNotificationName:@"KDMode" object:self]; }
     if (!self.isViewLoaded) return; NSDictionary *names = @{@"default": @"› ask first", @"acceptEdits": @"» accept edits", @"plan": @"‖ plan mode", @"auto": @"» auto mode", @"dontAsk": @"› don't ask", @"bypassPermissions": @"⚠︎ bypass"}; NSString *m = _session.mode;
@@ -161,8 +164,8 @@
     if (![_bEffort.configuration.attributedTitle isEqual:et]) { UIButtonConfiguration *x = _bEffort.configuration; x.titleTextAttributesTransformer = nil; x.attributedTitle = et; _bEffort.configuration = x; }
     set(_bCtx, _ctx >= 0 ? [NSString stringWithFormat:@"context %.0f%%%@", _ctx, _five > 0 ? [NSString stringWithFormat:@" · 5h %.0f%%", _five * 100] : @""] : @"usage", _ctx > 80 ? KDYellow() : KDDim());
     set(_send, _busy && !_input.text.length ? @"■" : @"↵", _busy && !_input.text.length ? KDRed() : KDOrange()); _send.accessibilityLabel = _busy && !_input.text.length ? @"Stop" : @"Send";
-    _box.layer.borderColor = ([m isEqual:@"plan"] ? KDHex(0x48968C) : [_input.text hasPrefix:@"!"] ? KDHex(0xFD5DB1) : KDDim()).CGColor;
-    [self headerChanged]; self.title = _chatTitle ?: KDShortPath(_session.cwd); self.navigationItem.rightBarButtonItem.menu = [self chatMenu];
+    KDBorder(_box, [m isEqual:@"plan"] ? KDHex(0x48968C) : [_input.text hasPrefix:@"!"] ? KDHex(0xFD5DB1) : KDDim());
+    [self headerChanged]; if (KDRoot.shared.chat == self && KDLook.current != self.look) [KDRoot.shared dress]; self.title = _chatTitle ?: KDShortPath(_session.cwd); self.navigationItem.rightBarButtonItem.menu = [self chatMenu];
 }
 - (void)refresh { _header.text = _header.text; [self chrome]; for (KDItem *i in _transcript.items) [i invalidate]; [self reloadAll]; }
 #pragma mark Updates
@@ -210,12 +213,12 @@
     KDItem *i = _rows[p.row];
     if (i.kind == KDKindBanner) {   // one header view per chat, so reloading the table doesn't restart the animation
         UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"b"]; if (!c) { c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"b"]; c.backgroundColor = UIColor.clearColor; c.selectionStyle = UITableViewCellSelectionStyleNone; }
-        if (!_header) { _header = [KDClawdHeader new]; _header.translatesAutoresizingMaskIntoConstraints = NO; } if (![_header.text isEqual:i.text]) _header.text = i.text;
+        if (!_header) { _header = [KDClawdHeader new]; _header.look = self.look; _header.translatesAutoresizingMaskIntoConstraints = NO; } if (![_header.text isEqual:i.text]) _header.text = i.text;
         if (_header.superview != c.contentView) { [c.contentView addSubview:_header]; [NSLayoutConstraint activateConstraints:@[[_header.topAnchor constraintEqualToAnchor:c.contentView.topAnchor constant:4], [_header.bottomAnchor constraintEqualToAnchor:c.contentView.bottomAnchor constant:-4], [_header.leadingAnchor constraintEqualToAnchor:c.contentView.leadingAnchor constant:16], [_header.trailingAnchor constraintEqualToAnchor:c.contentView.trailingAnchor constant:-16]]]; }
         return c;
     }
     KDCell *c = [t dequeueReusableCellWithIdentifier:@"c" forIndexPath:p]; c.shown = [i render]; if (c.tv.selectable == i.streaming) c.tv.selectable = !i.streaming; __weak typeof(self) w = self; __weak KDItem *wi = i;
-    c.tv.onCopyAll = ^{ UIPasteboard.generalPasteboard.string = wi.result ?: wi.text ?: @""; }; c.tv.onMore = ^{ [w more:wi]; }; c.tv.onTap = ^{ [w tapped:wi]; }; c.tv.onCode = ^(NSString *act, NSString *code) { [w code:code act:act]; }; c.contentView.backgroundColor = i.kind == KDKindUser ? KDHex(0x2A2926) : UIColor.clearColor; return c;
+    c.tv.onCopyAll = ^{ UIPasteboard.generalPasteboard.string = wi.result ?: wi.text ?: @""; }; c.tv.onMore = ^{ [w more:wi]; }; c.tv.onTap = ^{ [w tapped:wi]; }; c.tv.onCode = ^(NSString *act, NSString *code) { [w code:code act:act]; }; c.contentView.backgroundColor = i.kind == KDKindUser ? KDSel() : UIColor.clearColor; return c;
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p { if (t == _palette) [self pickMatch:_matches[p.row]]; else [self tapped:_rows[p.row]]; }
 - (void)tapped:(KDItem *)i { if ([self selecting]) { for (UITableViewCell *c in _table.visibleCells) if ([c isKindOfClass:KDCell.class]) ((KDCell *)c).tv.selectedRange = NSMakeRange(0, 0); return; } if (i.expandable) { i.expanded = !i.expanded; [i invalidate]; [self sync]; if (i.expanded && i == _rows.lastObject) { [_table layoutIfNeeded]; if (i.kind == KDKindTurn) [self bottom:YES]; } } else [_input resignFirstResponder]; }
@@ -294,7 +297,10 @@
 - (void)sessionReady:(KDSession *)s {
     [self saveName];
     [self checkUltracode];
-    _info = s.info; [self notice]; NSData *d = [NSJSONSerialization dataWithJSONObject:@{@"commands": s.info[@"commands"] ?: @[], @"models": s.info[@"models"] ?: @[], @"agents": s.info[@"agents"] ?: @[], @"claude_code_version": s.info[@"claude_code_version"] ?: @""} options:0 error:nil];
+    _info = s.info; [self notice]; [self headerChanged]; if ([KDModels isOther:s.model]) {   // its list of models has Claude's names on other models: keep the real one
+        NSData *c = [NSData dataWithContentsOfFile:INFO_CACHE]; NSDictionary *was = c ? [NSJSONSerialization JSONObjectWithData:c options:0 error:nil] : nil; NSMutableDictionary *i = [s.info mutableCopy]; i[@"models"] = [was isKindOfClass:NSDictionary.class] && [was[@"models"] isKindOfClass:NSArray.class] ? was[@"models"] : @[]; [i removeObjectForKey:@"account"]; _info = i; [self headerChanged]; [self chrome]; return;
+    }
+    NSData *d = [NSJSONSerialization dataWithJSONObject:@{@"commands": s.info[@"commands"] ?: @[], @"models": s.info[@"models"] ?: @[], @"agents": s.info[@"agents"] ?: @[], @"claude_code_version": s.info[@"claude_code_version"] ?: @""} options:0 error:nil];
     [NSFileManager.defaultManager createDirectoryAtPath:INFO_CACHE.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil]; [d writeToFile:INFO_CACHE atomically:YES];
     [self headerChanged];
     [self chrome];
@@ -336,7 +342,7 @@
     [self chrome]; [KDRoot.shared chatChanged];
 }
 - (void)tick {
-    long long d = _transcript.turnTokens - _outTokens; _outTokens = MAX(0, _outTokens + (d > 3 ? d / 3 : d));   // counts up instead of jumping
+    long long d = _transcript.turnTokens - _outTokens; _outTokens += d > 3 ? d / 3 : MAX(0, d);   // counts up instead of jumping, and waits when the exact number is below the estimate
     NSArray *f = @[@"·", @"✢", @"✱", @"✶", @"✻", @"✽", @"✻", @"✶", @"✱", @"✢"]; _status.text = [NSString stringWithFormat:@"%@ %@… (%@%@ · %@)", f[_frame++ % f.count], _prompts.count ? @"Waiting for you" : _verb, KDDuration(-_turnStart.timeIntervalSinceNow), _outTokens ? [NSString stringWithFormat:@" · ↓ %@ tokens", KDTokens(_outTokens)] : @"", @"esc or ■ to interrupt"]; }
 - (void)interrupt { if (!_busy) return; [_session control:@{@"subtype": @"interrupt"} done:nil]; [self clearPrompts]; }
 #pragma mark Prompts
@@ -377,7 +383,7 @@
     if ([@[@"clear", @"new", @"reset"] containsObject:c]) { [r newChat:_session.cwd]; return YES; }
     if ([c isEqual:@"rename"] && (arg.length || !_session.resume)) {   // without a name, Claude makes one up from the conversation
         if (arg.length) { [self nameChat:arg]; [_transcript add:KDKindNote text:[@"Chat renamed to: " stringByAppendingString:_name ?: @""]]; [self changed]; } else [self askNameFrom:self.view.window ? self : r]; return YES; }
-    if ([c isEqual:@"model"]) { if (arg.length) [self setModel:arg]; else [self pickModel]; return YES; }
+    if ([c isEqual:@"model"]) { if (arg.length) [self setModel:[KDModels valueForTyped:arg] ?: arg]; else [self pickModel]; return YES; }
     if ([c isEqual:@"effort"]) {
         NSString *l = arg.lowercaseString; if (!l.length) [self pickEffort]; else if ([l isEqual:@"ultracode"]) [self setEffort:_session.effort ultracode:YES]; else if ([[self effortLevels] containsObject:l]) [self setEffort:l];
         else [self failed:[NSString stringWithFormat:@"Unknown effort level. Use %@ or ultracode.", [[self effortLevels] componentsJoinedByString:@", "]]]; return YES; }
@@ -397,7 +403,8 @@
     if (_busy) { KDAlert(self, @"Claude is still working", @"Wait for it to finish or stop it first. This opens the same conversation in the terminal."); return; }
     NSString *sid = _session.resume ? _session.sessionId : nil; [_session stop]; [KDRoot.shared chatChanged]; BOOL has = sid && _transcript.items.count > 1;
     if (has) [_transcript add:KDKindNote text:@"Opened in the terminal. Close it there before continuing here."];
-    [self changed]; NSString *c = @"claude"; if (has) c = [c stringByAppendingFormat:@" --resume %@", KDQuote(sid)]; if (cmd.length) c = [c stringByAppendingFormat:@" %@", KDQuote(cmd)]; [KDRoot.shared terminal:c cwd:_session.cwd];
+    [self changed]; NSString *c = @"claude", *pre = nil; if ([KDModels isOther:_session.model]) { pre = [KDModels terminalPrefixOf:_session.model]; if (!pre) { [self failed:@"This model isn't set up any more."]; return; } c = [c stringByAppendingFormat:@" --model %@", KDQuote([KDModels modelOf:_session.model])]; }
+    if (has) c = [c stringByAppendingFormat:@" --resume %@", KDQuote(sid)]; if (cmd.length) c = [c stringByAppendingFormat:@" %@", KDQuote(cmd)]; if (pre) c = [NSString stringWithFormat:@"(%@exec %@)", pre, c]; [KDRoot.shared terminal:c cwd:_session.cwd];   // in brackets, so what runs in that terminal later is not affected
 }
 - (void)shell:(NSString *)cmd {
     KDItem *u = [_transcript add:KDKindUser text:[@"! " stringByAppendingString:cmd]]; (void)u; KDItem *o = [_transcript add:KDKindNote text:@"Running…"]; [self changed]; __weak typeof(self) w = self;
@@ -414,9 +421,19 @@
 #pragma mark Settings
 - (void)failed:(NSString *)e { [_transcript add:KDKindError text:e]; [self changed]; }
 - (void)setModel:(NSString *)m {
-    NSString *old = _session.model; _session.model = [m isEqual:@"default"] ? nil : m; [self chrome]; if (!_session.running) { [NSUserDefaults.standardUserDefaults setObject:_session.model forKey:@"model"]; return; } __weak typeof(self) w = self;
-    [_session control:@{@"subtype": @"set_model", @"model": m} done:^(NSDictionary *r, NSString *e) { typeof(self) s = w; if (e) { s.session.model = old; [s failed:[@"Could not switch model: " stringByAppendingString:e]]; } else { [NSUserDefaults.standardUserDefaults setObject:s.session.model forKey:@"model"]; [s->_transcript add:KDKindNote text:[@"Set model to " stringByAppendingString:[s modelName]]]; [s changed]; [s checkUltracode]; } [s chrome]; }];
+    KDProvider *to = [KDModels providerOf:m], *from = [KDModels providerOf:_session.model]; if ([KDModels isOther:m] && !to) { [self failed:@"This model isn't set up any more."]; return; }
+    if (to != from || [KDModels isOther:m] != [KDModels isOther:_session.model]) { [self moveTo:m]; return; }
+    NSString *old = _session.model; _session.model = [m isEqual:@"default"] ? nil : m; [self chrome]; if (!_session.running) { [KDModels setDefaultModel:_session.model]; return; } __weak typeof(self) w = self;
+    [_session control:@{@"subtype": @"set_model", @"model": [KDModels modelOf:m]} done:^(NSDictionary *r, NSString *e) { typeof(self) s = w; if (e) { s.session.model = old; [s failed:[@"Could not switch model: " stringByAppendingString:e]]; } else { [KDModels setDefaultModel:s.session.model]; [s->_transcript add:KDKindNote text:[@"Set model to " stringByAppendingString:[s modelName]]]; [s changed]; [s checkUltracode]; } [s chrome]; }];
 }
+/// To another company's model or back. The process keeps its address and key for life, so it has to be a new one.
+- (void)moveTo:(NSString *)m {
+    UIViewController *on = self.view.window ? self : KDRoot.shared; if (_busy) { KDAlert(on, @"Claude is still working", @"Wait for it to finish or stop it first. Then you can switch."); return; } __weak typeof(self) w = self; KDProvider *p = [KDModels providerOf:m];
+    void (^go)(void) = ^{ typeof(self) s = w; if (!s) return; [s.session stop]; s.session.model = [m isEqual:@"default"] ? nil : m; s.session.ultracode = NO; [KDModels setDefaultModel:s.session.model]; [s->_transcript add:KDKindNote text:[@"Set model to " stringByAppendingString:[s modelName]]]; s->_ctx = -1; s->_five = 0; [s changed]; [s effortChanged]; [s ensureStarted]; };
+    BOOL said = NO; for (KDItem *i in _transcript.items) if (i.kind == KDKindUser) said = YES;
+    if (p && said) KDConfirm(on, [NSString stringWithFormat:@"Continue this chat with %@?", p.name], [NSString stringWithFormat:@"The whole conversation so far goes to %@, including files and command output in it. To keep it from them, start a new chat instead.", p.name], @"Continue", go); else go();
+}
+- (void)addModel:(KDProvider *)p preset:(BOOL)b { __weak typeof(self) w = self; [self.view endEditing:YES]; [self.view.window ? self : KDRoot.shared presentViewController:[[KDModelForm alloc] initWith:p preset:b done:^(KDProvider *n) { [w setModel:[NSString stringWithFormat:@"other/%@/%@", n.pid, n.models[0]]]; }] animated:YES completion:nil]; }
 - (void)setEffort:(NSString *)l { [self setEffort:l ultracode:_session.ultracode]; }
 - (void)setEffort:(NSString *)l ultracode:(BOOL)u {
     NSString *old = _session.effort; BOOL oldU = _session.ultracode; _session.effort = l; _session.ultracode = u; [self effortChanged];
@@ -445,7 +462,9 @@
     for (NSArray *x in o) [a addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:@"%@%@", [x[0] isEqual:c] ? @"✔︎ " : @"", x[1]] style:[x[0] isEqual:@"bypassPermissions"] ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault handler:^(UIAlertAction *z) { d(x[0]); }]];
     [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]]; a.popoverPresentationController.sourceView = v; a.popoverPresentationController.sourceRect = v.bounds; [self.view.window ? self : KDRoot.shared presentViewController:a animated:YES completion:nil];
 }
-- (void)pickModel { NSMutableArray *o = [NSMutableArray array]; for (NSDictionary *m in _info[@"models"]) [o addObject:@[m[@"value"], m[@"displayName"] ?: m[@"value"]]]; if (!o.count) [o addObjectsFromArray:@[@[@"default", @"Default"], @[@"opus", @"Opus"], @[@"sonnet", @"Sonnet"], @[@"haiku", @"Haiku"]]]; __weak typeof(self) w = self; [self sheet:@"Model" options:o current:_session.model ?: @"default" from:_bModel done:^(NSString *v) { [w setModel:v]; }]; }
+- (void)pickModel { NSMutableArray *o = [NSMutableArray array]; for (NSDictionary *m in _info[@"models"]) [o addObject:@[m[@"value"], m[@"displayName"] ?: m[@"value"]]]; if (!o.count) [o addObjectsFromArray:@[@[@"default", @"Default"], @[@"opus", @"Opus"], @[@"sonnet", @"Sonnet"], @[@"haiku", @"Haiku"]]];
+    [o addObjectsFromArray:KDModels.choices]; BOOL deep = [[KDModels.providers valueForKey:@"pid"] containsObject:@"deepseek"]; if (!deep) [o addObject:@[@"+deepseek", @"+ Add DeepSeek…"]]; [o addObject:@[@"+other", @"+ Add another model…"]]; __weak typeof(self) w = self;
+    [self sheet:@"Model" options:o current:_session.model ?: @"default" from:_bModel done:^(NSString *v) { if ([v isEqual:@"+deepseek"]) [w addModel:KDModels.deepSeek preset:YES]; else if ([v isEqual:@"+other"]) [w addModel:[KDProvider new] preset:NO]; else [w setModel:v]; }]; }
 - (NSArray<NSString *> *)effortLevels { for (NSDictionary *m in _info[@"models"]) if ([m[@"value"] isEqual:_session.model.length ? _session.model : @"default"]) { NSArray *l = m[@"supportedEffortLevels"]; return [l isKindOfClass:NSArray.class] && l.count ? l : @[]; } return @[@"low", @"medium", @"high", @"xhigh", @"max"]; }
 - (KDEffortVC *)effortScreen {
     __weak typeof(self) w = self; KDEffortVC *v = [[KDEffortVC alloc] initWithLevels:[self effortLevels] level:_session.effort ultracode:_session.ultracode]; _effortVC = v;

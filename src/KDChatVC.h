@@ -11,6 +11,7 @@
 @property (readonly) NSDictionary *info;             // commands, models, agents (cached from the last run)
 @property NSDate *lastUsed;
 @property (readonly) NSString *name;                 // set by the user or /rename; nil while the title is automatic
+- (NSString *)modelName;
 - (void)nameChat:(NSString *)name;
 - (void)askNameFrom:(UIViewController *)vc;
 @property (copy) NSString *welcome;                  // shown below the conversation once, after an update

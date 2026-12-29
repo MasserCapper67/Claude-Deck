@@ -1,5 +1,6 @@
 #import "KDPrompt.h"
 #import "KDTheme.h"
+#import "KDLook.h"
 #import "KDMarkdown.h"
 #import "KDTranscript.h"
 @implementation KDPrompt {
@@ -10,7 +11,7 @@
     if (!(self = [super initWithFrame:CGRectZero])) return nil;
     _req = r; _requestId = [rid copy]; _input = [r[@"input"] isKindOfClass:NSDictionary.class] ? r[@"input"] : @{}; _vc = vc; _done = [done copy]; _answers = [NSMutableDictionary dictionary]; _picked = [NSMutableOrderedSet orderedSet];
     NSString *t = r[@"tool_name"]; _accent = [t isEqual:@"ExitPlanMode"] ? KDHex(0x48968C) : KDBlue();
-    self.backgroundColor = KDPanel(); self.layer.borderColor = _accent.CGColor; self.layer.borderWidth = 1; self.layer.cornerRadius = 6;
+    self.backgroundColor = KDPanel(); KDBorder(self, _accent); self.layer.borderWidth = 1; self.layer.cornerRadius = 6;
     _scroll = [UIScrollView new]; _stack = [UIStackView new]; _stack.axis = UILayoutConstraintAxisVertical; _stack.spacing = 8; _stack.alignment = UIStackViewAlignmentFill;
     [self addSubview:_scroll]; [_scroll addSubview:_stack]; _scroll.translatesAutoresizingMaskIntoConstraints = _stack.translatesAutoresizingMaskIntoConstraints = NO;
     NSLayoutConstraint *h = [_scroll.heightAnchor constraintEqualToAnchor:_stack.heightAnchor]; h.priority = 700;

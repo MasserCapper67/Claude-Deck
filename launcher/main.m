@@ -5,6 +5,10 @@
 #include <libgen.h>
 #include <mach-o/dyld.h>
 #include "../src/KDVersions.h"
+// Links UIKit into the launcher. Without it, ElleKit sees a program without UIKit at launch and loads no UIKit tweaks
+// (keyboard themes, for example), because Deck.dylib brings UIKit in too late.
+extern int UIApplicationMain(int, char **, void *, void *);
+__attribute__((used)) static int (*const linkUIKit)(int, char **, void *, void *) = UIApplicationMain;
 typedef int (*Main)(int, char **);
 static Main load(const char *path) { void *h = dlopen(path, RTLD_NOW); Main m = h ? (Main)dlsym(h, "KDMain") : NULL; if (!m) fprintf(stderr, "Claude Deck: %s\n", dlerror() ?: "no KDMain"); return m; }
 static void markBad(const char *v) { char p[1024]; snprintf(p, sizeof p, "%s/%s/bad", KDVersionsDir(), v); FILE *f = fopen(p, "w"); if (f) fclose(f); }

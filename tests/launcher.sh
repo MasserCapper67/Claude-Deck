@@ -11,7 +11,7 @@ int KDMain(int c, char **v) { printf("%s\n", NAME); fflush(stdout); if (CRASH) a
 #endif
 C
 toy() { clang $F -dynamiclib "$O/toy.c" -DNAME="\"$2\"" -DCRASH=${3:-0} $4 -o "$1" || exit 1; }
-clang $F -DKD_TEST -DKD_VERSION='"1.0.0"' launcher/main.m -framework Foundation -o "$O/app/ClaudeDeck" && ldid -Sentitlements.plist "$O/app/ClaudeDeck" || exit 1
+clang $F -DKD_TEST -DKD_VERSION='"1.0.0"' launcher/main.m -framework Foundation -framework UIKit -o "$O/app/ClaudeDeck" && ldid -Sentitlements.plist "$O/app/ClaudeDeck" || exit 1
 toy "$O/app/Deck.dylib" builtin; add() { mkdir -p "$O/v/$1"; toy "$O/v/$1/Deck.dylib" "$1" "$2" "$3"; }
 run() { R=$( ("$O/app/ClaudeDeck" $1) 2>/dev/null | head -1); }
 ok() { if [ "$1" = "$2" ]; then echo "PASS $3"; else echo "FAIL $3 (got '$1', expected '$2')"; fi; }
@@ -35,4 +35,5 @@ int main(int c, char **v) { void *h = dlopen(v[1], RTLD_NOW); if (!h) { puts(dle
 C
 clang -fobjc-arc $F "$O/host.m" -framework Foundation -o "$O/host" && ldid -Sentitlements.plist "$O/host"
 ok "$("$O/host" "$O/deb/var/jb/Applications/ClaudeDeck.app/Deck.dylib" 2>/dev/null)" "1 1 1 $(sed -n 's/^Version: //p' control) 1" "the real code in the package loads and finds its files"
+ok "$(otool -L "$O/deb/var/jb/Applications/ClaudeDeck.app/ClaudeDeck" | grep -c UIKit.framework)" 1 "the launcher links UIKit, so tweaks are loaded"
 ok "$(cat "$O/deb/var/jb/Applications/ClaudeDeck.app/base")" "$(./base.sh)" "the package knows its fingerprint"
