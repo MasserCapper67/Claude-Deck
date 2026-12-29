@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws banner-dark.svg and banner-light.svg, with the mascot's poses taken from src/KDClawd.m.  usage: python3 docs/images/banner.py"""
+"""Draws banner-*.svg and mascots-*.svg, with the poses taken from src/KDClawd.m and src/KDMascots.m and the colours from src/KDLook.m.  usage: python3 docs/images/banner.py"""
 import re, pathlib
 here = pathlib.Path(__file__).resolve().parent
 code = (here.parent.parent / 'src/KDClawd.m').read_text(encoding='utf-8')
@@ -49,5 +49,43 @@ def banner(bg, line, text, dim):
 <rect id="cursor" x="1044" y="190" width="14" height="27" fill="{SKIN}"/>
 </svg>
 '''
+# The mascots of the other companies: rows of square pixels, see KDMascots.m
+def source(name): return (here.parent.parent / 'src' / name).read_text(encoding='utf-8')
+art = {n: re.findall(r'@"(.*?)"', b) for n, b in re.findall(r'@"(\w+)": @\[(.*?)\]', source('KDMascots.m').split('@implementation')[0], re.S)}
+assert all(len(p) == 12 and {len(r) for r in p} == {18} for p in art.values())
+busy = {n: (a, b) for n, a, b in re.findall(r'@"(\w+)": @\[@"(\w+)", @"(\w+)"\]', re.search(r'busyOf:.*', source('KDMascots.m')).group(0))}
+skins = {k: (m, int(c, 16)) for k, m, c in re.findall(r'@"(\w+)": @\[@"(\w+)", @0x([0-9A-F]{6}), @0x', source('KDLook.m'))}
+skins['other'] = ('robot', int(re.search(r'x = @\[@"robot", @0x([0-9A-F]{6})', source('KDLook.m')).group(1), 16))
+COMPANIES = [('claude', 'Claude'), ('deepseek', 'DeepSeek'), ('qwen', 'Qwen'), ('glm', 'GLM'), ('kimi', 'Kimi'), ('openrouter', 'OpenRouter'), ('other', 'any other')]
+
+def pixels(rows, u, skin):
+    rgb = [skin >> 16, skin >> 8 & 255, skin & 255]
+    ink = {'b': rgb, 'l': [c + (255 - c) * .62 for c in rgb], 'd': [c * .65 for c in rgb], 'k': [0, 0, 0], 'w': [245] * 3, 's': [143, 212, 255], 'a': [242, 163, 59]}
+    return ''.join(rects([(x * u, y * u, u, u) for y, row in enumerate(rows) for x, k in enumerate(row) if k == key], '#%02X%02X%02X' % tuple(round(c) for c in v)) for key, v in ink.items())
+
+def strip(bg, line, text, dim):
+    css, body, u = [], [], 6
+    for i, (key, label) in enumerate(COMPANIES):
+        if key == 'claude': look, moves = lambda n: pose(poses[n], 2 * u, dim), ('stand', 'blink', 'armsUp', 'stand')
+        else: m, skin = skins[key]; look, moves = lambda n: pixels(art[n], u, skin), (m, m + 'Blink', *busy[m])
+        rest, blink, a, b = moves; show, t, total = [(rest, 2.2), (blink, .13), (rest, 1.4), (a, .33), (b, .33), (a, .33), (b, .33), (rest, .9)], 0, 5.95; spans = {}
+        for n, s in show: spans.setdefault(n, []).append((t / total * 100, (t + s) / total * 100)); t += s
+        parts = []
+        for n, sp in spans.items():
+            stops = {0: 0}
+            for x, y in sp: stops[round(y, 3)] = 0
+            for x, y in sp: stops[round(x, 3)] = 1
+            css.append(f'@keyframes {key}-{n}{{{"".join(f"{k:g}%{{opacity:{v}}}" for k, v in sorted(stops.items()) if k < 99.99)}}}#{key}-{n}{{opacity:{int(n == rest)};animation:{key}-{n} {total}s step-end {-i * .85:g}s infinite}}')
+            parts.append(f'<g id="{key}-{n}">{look(n)}</g>')
+        x = 12 + i * 168
+        body.append(f'<g transform="translate({x + 84 - 9 * u} 42)">{"".join(parts)}</g><text x="{x + 84}" y="152" text-anchor="middle" font-size="19" fill="{text if key == "claude" else dim}">{label}</text>')
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 184" width="1200" height="184" role="img" aria-label="The mascots: {", ".join(l for _, l in COMPANIES)}">
+<style>{"".join(css)}@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}}}text{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}}</style>
+<rect x="1.5" y="1.5" width="1197" height="181" rx="16" fill="{bg}" stroke="{line}" stroke-width="3"/>
+{"".join(body)}
+</svg>
+'''
+
 for name, colours in {'dark': ('#141413', '#3D3B37', '#F5F4EF', '#98958C'), 'light': ('#FAF9F5', '#DAD7CC', '#1F1E1C', '#6B6860')}.items():
     (here / f'banner-{name}.svg').write_text(banner(*colours), encoding='utf-8', newline='\n')
+    (here / f'mascots-{name}.svg').write_text(strip(*colours), encoding='utf-8', newline='\n')

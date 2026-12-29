@@ -30,7 +30,7 @@ body:
     id: version
     attributes:
       label: Claude Deck version
-      placeholder: 1.10.0
+      placeholder: 1.12.0
     validations:
       required: true
   - type: dropdown
@@ -47,6 +47,12 @@ body:
       options: [CCForiOS, owngoal-dev/claude, Somewhere else, It isn't installed yet]
     validations:
       required: true
+  - type: input
+    id: model
+    attributes:
+      label: Which model were you using?
+      description: Only the name. Never post a key.
+      placeholder: Opus, or DeepSeek V4 Pro
   - type: checkboxes
     id: terminal
     attributes:
