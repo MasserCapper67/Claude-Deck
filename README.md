@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.svg">
-    <img src="docs/images/banner-dark.svg" width="100%" alt="Claude Deck: Claude Code on your iPad, no computer needed">
+    <img src="docs/images/banner-dark.svg" width="100%" alt="Claude Deck: Claude Code for iOS, no computer needed">
   </picture>
 </p>
 
@@ -20,7 +20,7 @@
   <a href="https://github.com/MasserCapper67/Claude-Deck/issues/new/choose">Report a problem</a>
 </p>
 
-Claude Deck is a native iPad app for using Claude Code on a jailbroken device. It mimics the style of Claude Code in the terminal, but is made for touch.
+Claude Deck is a native iOS app for using Claude Code on a jailbroken iPhone or iPad. It mimics the style of Claude Code in the terminal, but is made for touch.
 
 > [!IMPORTANT]
 > **Unofficial.** This project is not made, endorsed or supported by Anthropic. Claude, Claude Code and the Claude Code mascot belong to Anthropic. It isn't connected to the other companies named here either.
@@ -29,7 +29,7 @@ Claude Deck is a native iPad app for using Claude Code on a jailbroken device. I
   <img src="docs/images/screenshot.png" width="860" alt="Claude Deck on an iPad: Claude has fixed a bug, shows the changed line and the passing tests">
 </p>
 
-- **Runs on the iPad itself.** No computer, SSH or remote server in between.
+- **Runs on the device itself.** No computer, SSH or remote server in between.
 - **You stay in control.** Claude can ask before it changes files or runs commands, and you answer with a tap. You choose how often it asks.
 - **From the answer to the file.** Tap a file that Claude mentions to open it.
 - **Not only Claude.** Add DeepSeek or another company's models and use them the same way. [See how](#models-from-other-companies).
@@ -47,8 +47,10 @@ Claude Deck is a native iPad app for using Claude Code on a jailbroken device. I
 ## Models from other companies
 
 <p align="center">
-  <img src="docs/images/looks.gif" width="860" alt="The whole app changes from Claude's orange to DeepSeek's blue when another chat is opened">
+  <img src="docs/images/models.gif" width="860" alt="Claude, DeepSeek, GLM and Kimi each get a prompt and answer it, and the whole app changes colour from chat to chat">
 </p>
+
+<p align="center"><sub>The real app with shortened example conversations.</sub></p>
 
 Tap the model button in a chat to add a service. DeepSeek is already filled in, so it only needs your key. Any other service works too if it has an address for Claude Code, which means it understands Anthropic's format.
 
@@ -64,7 +66,7 @@ The whole app takes on the colours of the chat you have open, and each company g
 <p align="center"><sub>Claude's mascot is Anthropic's. The others were drawn for this app and are not the companies' logos.</sub></p>
 
 > [!NOTE]
-> You need an account and a key from that company, and you pay it directly. **What you write in such a chat, and the files the model reads, go to that company** and not to Anthropic. Your key is saved on the iPad and only sent to the address you entered, but commands that run in such a chat can see it.
+> You need an account and a key from that company, and you pay it directly. **What you write in such a chat, and the files the model reads, go to that company** and not to Anthropic. Your key is saved on your device and only sent to the address you entered, but commands that run in such a chat can see it.
 
 ## Requirements
 
@@ -72,7 +74,7 @@ The whole app takes on the colours of the chat you have open, and each company g
 - The `zsh` and `uikittools` packages from your jailbreak's package manager
 - A Claude account that can use Claude Code
 
-So far it has only been used on one iPad Air 3 with iPadOS 15.3.1 and Dopamine.
+It is made for iPhone and iPad, but so far it has only been used on one iPad Air 3 with iPadOS 15.3.1 and Dopamine.
 
 ## Before you install
 
@@ -140,7 +142,7 @@ Your chats go to the company whose model you use: to Anthropic for Claude, like 
 <summary><b>Does it work on an iPhone?</b></summary>
 <br>
 
-It can be installed on one, but nobody has tested that yet. It is designed for the iPad.
+It is meant to, and it can be installed on one, but nobody has tested that yet. If you try it, please [say how it went](https://github.com/MasserCapper67/Claude-Deck/issues/new/choose).
 </details>
 
 <details>

@@ -16,7 +16,7 @@ body:
     id: device
     attributes:
       label: Device and iOS version
-      placeholder: iPad Air 3, iPadOS 15.3.1
+      placeholder: iPhone 12, iOS 15.4
     validations:
       required: true
   - type: input

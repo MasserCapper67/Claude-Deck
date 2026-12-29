@@ -40,13 +40,13 @@ def banner(bg, line, text, dim):
         keys = [f'0%{{opacity:{int(sp[0][0] == 0)}}}'] + [f'{a:.3f}%{{opacity:1}}' for a, _ in sp if a] + [f'{b:.3f}%{{opacity:0}}' for _, b in sp if b < 99.99]
         css.append(f'@keyframes {n}{{{"".join(keys)}}}#{n}{{opacity:{int(n == "stand")};animation:{n} {total:g}s step-end infinite}}')
         body.append(f'<g id="{n}">{pose(poses[n], 18, dim)}</g>')
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Claude Deck: Claude Code on your iPad, with no computer needed">
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Claude Deck: Claude Code for iOS, no computer needed">
 <style>{"".join(css)}#cursor{{animation:cursor 1.1s step-end infinite}}@keyframes cursor{{50%{{opacity:0}}}}@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}}}text{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}}</style>
 <rect x="1.5" y="1.5" width="1197" height="297" rx="16" fill="{bg}" stroke="{line}" stroke-width="3"/>
 <g transform="translate(136 96)">{"".join(body)}</g>
 <g transform="translate(376 82)">{rects(word("Claude Deck", 11), text)}</g>
-<text x="376" y="212" font-size="25" textLength="660" fill="{dim}">Claude Code on your iPad, no computer needed</text>
-<rect id="cursor" x="1044" y="190" width="14" height="27" fill="{SKIN}"/>
+<text x="376" y="212" font-size="25" textLength="585" fill="{dim}">Claude Code for iOS, no computer needed</text>
+<rect id="cursor" x="969" y="190" width="14" height="27" fill="{SKIN}"/>
 </svg>
 '''
 # The mascots of the other companies: rows of square pixels, see KDMascots.m
