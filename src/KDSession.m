@@ -12,7 +12,7 @@
 static NSMutableSet<NSNumber *> *alive;   // processes not reaped yet, so their ids can't have been reused
 + (void)initialize { if (self == KDSession.class) alive = [NSMutableSet set]; }
 // What Claude can't know by itself: how the app shows files.
-static NSString *const KDAbout = @"You are running inside Claude Deck, an iPad app for Claude Code. In your answers, the path of an existing file or folder in backticks becomes a link that opens it in the app's Files section. When you made a file that the user should look at, or they ask where a file is, put its full path alone in a code block, one path per line: the app shows a \"show in Files\" button below it. Then there is no need to explain how to find the file.";
+static NSString *const KDAbout = @"You are running inside Claude Deck, an iPad app for Claude Code. In your answers, the path of an existing file or folder in backticks becomes a link that opens it in the app's Files section. When you made a file that the user should look at, or they ask where a file is, put its full path alone in a code block, one path per line: the app shows a \"show in Files\" button below it. Then there is no need to explain how to find the file. If git can't push because nobody is signed in to GitHub, the user can sign in under Control panel > GitHub.";
 - (instancetype)init {
     if ((self = [super init])) { _in = -1; _pending = [NSMutableDictionary dictionary]; _writer = dispatch_queue_create("claudedeck.stdin", DISPATCH_QUEUE_SERIAL); }
     return self;

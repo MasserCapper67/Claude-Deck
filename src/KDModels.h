@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import "KDLook.h"
+#import "KDForm.h"
 /// Models from other companies, reached through a service that speaks Anthropic's protocol (DeepSeek and others do).
 /// A model of theirs is written "other/PROVIDER/MODEL" everywhere in the app; Claude's own models have plain names.
 @interface KDProvider : NSObject
@@ -30,6 +31,10 @@
 + (NSString *)defaultForSaved:(NSString *)path;          // a saved chat stays with the company it was with
 @end
 /// Add or change a provider.
-@interface KDModelForm : UIViewController
+@interface KDModelForm : KDForm
 - (instancetype)initWith:(KDProvider *)p preset:(BOOL)preset done:(void (^)(KDProvider *saved))done;   // preset: only the key is asked
 @end
+// Files for keys, in ~/.config/claudedeck: only this user can read them, from the first moment
+NSString *KDPrivateFile(NSString *name);
+BOOL KDWritePrivate(NSData *data, NSString *name);
+NSURLSession *KDPrivateSession(void);                    // a key goes to the address it is meant for: no redirects, nothing kept

@@ -1,3 +1,4 @@
+Sign in to GitHub under Control panel, and git can push from the terminal.
 Files Claude mentions can be tapped: they open in the Files section, with a "show in Files" button for files made for you.
 Use models from DeepSeek and other companies: tap the model button to add one.
 Each company has its own colours and its own mascot, and the colours change smoothly.

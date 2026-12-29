@@ -13,10 +13,11 @@ static NSString *dir(void) {
     return KD_HOME @"/.config/claudedeck";
 #endif
 }
-static NSString *file(NSString *n) { return [dir() stringByAppendingPathComponent:n]; }
+NSString *KDPrivateFile(NSString *n) { return [dir() stringByAppendingPathComponent:n]; }
 static NSString *S(id x) { return [x isKindOfClass:NSString.class] && [x length] ? x : nil; }
 /// Never readable by others, not even for a moment.
-static BOOL writePrivate(NSData *d, NSString *path) {
+BOOL KDWritePrivate(NSData *d, NSString *name) {
+    NSString *path = KDPrivateFile(name);
     [NSFileManager.defaultManager createDirectoryAtPath:dir() withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions: @0700} error:nil]; chmod(dir().fileSystemRepresentation, 0700);
     NSString *t = [path stringByAppendingString:@".new"]; unlink(t.fileSystemRepresentation); int fd = open(t.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL, 0600); if (fd < 0) return NO;
     BOOL ok = write(fd, d.bytes, d.length) == (ssize_t)d.length; close(fd); return ok && !rename(t.fileSystemRepresentation, path.fileSystemRepresentation);
@@ -24,9 +25,10 @@ static BOOL writePrivate(NSData *d, NSString *path) {
 static NSArray<KDProvider *> *all; static NSString *allFrom;
 @interface KDNoRedirect : NSObject <NSURLSessionTaskDelegate> @end   // the key goes to the address the user typed and nowhere else
 @implementation KDNoRedirect - (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)t willPerformHTTPRedirection:(NSHTTPURLResponse *)r newRequest:(NSURLRequest *)q completionHandler:(void (^)(NSURLRequest *))d { d(nil); } @end
+NSURLSession *KDPrivateSession(void) { return [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration delegate:[KDNoRedirect new] delegateQueue:nil]; }
 @implementation KDModels
 + (NSArray<KDProvider *> *)providers {
-    if (all && [allFrom isEqual:dir()]) return all; NSMutableArray *a = [NSMutableArray array]; NSData *d = [NSData dataWithContentsOfFile:file(@"models.json")]; NSArray *j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+    if (all && [allFrom isEqual:dir()]) return all; NSMutableArray *a = [NSMutableArray array]; NSData *d = [NSData dataWithContentsOfFile:KDPrivateFile(@"models.json")]; NSArray *j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
     for (NSDictionary *x in [j isKindOfClass:NSArray.class] ? j : @[]) {
         if (![x isKindOfClass:NSDictionary.class]) continue; KDProvider *p = [KDProvider new]; p.pid = S(x[@"id"]); p.name = S(x[@"name"]); p.url = S(x[@"url"]); p.key = S(x[@"key"]); p.color = S(x[@"color"]); NSMutableArray *m = [NSMutableArray array]; for (id n in [x[@"models"] isKindOfClass:NSArray.class] ? x[@"models"] : @[]) if (S(n)) [m addObject:n]; p.models = m;
         NSMutableDictionary *e = [NSMutableDictionary dictionary]; if ([x[@"extra"] isKindOfClass:NSDictionary.class]) for (id k in x[@"extra"]) if (S(k) && S(x[@"extra"][k])) e[k] = x[@"extra"][k]; p.extra = e; if (p.pid && p.name && p.url && m.count) [a addObject:p];
@@ -53,10 +55,10 @@ static NSArray<KDProvider *> *all; static NSString *allFrom;
 }
 + (BOOL)store:(NSArray<KDProvider *> *)a {
     NSMutableArray *j = [NSMutableArray array]; for (KDProvider *p in a) [j addObject:@{@"id": p.pid, @"name": p.name, @"url": p.url, @"key": p.key ?: @"", @"models": p.models, @"extra": p.extra ?: @{}, @"color": p.color ?: @""}];
-    if (!writePrivate([NSJSONSerialization dataWithJSONObject:j options:NSJSONWritingPrettyPrinted error:nil], file(@"models.json"))) { all = nil; return NO; } all = a.copy; allFrom = dir(); [NSNotificationCenter.defaultCenter postNotificationName:@"KDModels" object:nil]; return YES;
+    if (!KDWritePrivate([NSJSONSerialization dataWithJSONObject:j options:NSJSONWritingPrettyPrinted error:nil], @"models.json")) { all = nil; return NO; } all = a.copy; allFrom = dir(); [NSNotificationCenter.defaultCenter postNotificationName:@"KDModels" object:nil]; return YES;
 }
 + (void)remove:(NSString *)pid {
-    [self store:[self.providers filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(KDProvider *p, id b) { return ![p.pid isEqual:pid]; }]]]; unlink(file([pid stringByAppendingPathExtension:@"env"]).fileSystemRepresentation);
+    [self store:[self.providers filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(KDProvider *p, id b) { return ![p.pid isEqual:pid]; }]]]; unlink(KDPrivateFile([pid stringByAppendingPathExtension:@"env"]).fileSystemRepresentation);
     if ([[NSUserDefaults.standardUserDefaults stringForKey:@"otherModel"] hasPrefix:[NSString stringWithFormat:@"other/%@/", pid]]) [NSUserDefaults.standardUserDefaults removeObjectForKey:@"otherModel"];
 }
 + (BOOL)isOther:(NSString *)v { return [v hasPrefix:@"other/"]; }
@@ -85,14 +87,14 @@ static NSArray<KDProvider *> *all; static NSString *allFrom;
     NSMutableDictionary *e = [NSMutableDictionary dictionaryWithDictionary:p.extra ?: @{}]; [e addEntriesFromDictionary:@{@"ANTHROPIC_BASE_URL": p.url, @"ANTHROPIC_AUTH_TOKEN": p.key, @"ANTHROPIC_DEFAULT_OPUS_MODEL": p.models[0], @"ANTHROPIC_DEFAULT_SONNET_MODEL": p.models[0], @"ANTHROPIC_DEFAULT_HAIKU_MODEL": small, @"CLAUDE_CODE_SUBAGENT_MODEL": small}]; return e;
 }
 + (NSString *)terminalPrefixOf:(NSString *)v {
-    NSDictionary *e = [self environmentOf:v]; if (!e) return nil; NSMutableString *s = [NSMutableString string]; for (NSString *k in e) [s appendFormat:@"%@=%@\n", k, KDQuote(e[k])]; NSString *f = file([[self providerOf:v].pid stringByAppendingPathExtension:@"env"]);
-    return writePrivate([s dataUsingEncoding:4], f) ? [NSString stringWithFormat:@"set -a; . %@; set +a; ", KDQuote(f)] : nil;
+    NSDictionary *e = [self environmentOf:v]; if (!e) return nil; NSMutableString *s = [NSMutableString string]; for (NSString *k in e) [s appendFormat:@"%@=%@\n", k, KDQuote(e[k])]; NSString *n = [[self providerOf:v].pid stringByAppendingPathExtension:@"env"];
+    return KDWritePrivate([s dataUsingEncoding:4], n) ? [NSString stringWithFormat:@"set -a; . %@; set +a; ", KDQuote(KDPrivateFile(n))] : nil;
 }
 + (void)check:(KDProvider *)p done:(void (^)(NSString *, BOOL))done {
     NSString *u = [self cleanURL:p.url], *k = [p.key stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; if (!u || !k.length || !p.models.count) { done(@"Something is missing.", YES); return; }
     NSMutableURLRequest *q = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[u stringByAppendingString:@"/v1/messages"]] cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:30]; q.HTTPMethod = @"POST"; [q setValue:[@"Bearer " stringByAppendingString:k] forHTTPHeaderField:@"Authorization"]; [q setValue:@"application/json" forHTTPHeaderField:@"Content-Type"]; [q setValue:@"2023-06-01" forHTTPHeaderField:@"anthropic-version"]; [q setValue:@"model-check" forHTTPHeaderField:@"User-Agent"];
     NSString *m = [p.models[0] stringByReplacingOccurrencesOfString:@"[1m]" withString:@""]; q.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{@"model": m, @"max_tokens": @16, @"messages": @[@{@"role": @"user", @"content": @"Say ok"}]} options:0 error:nil];
-    NSURLSession *ses = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration delegate:[KDNoRedirect new] delegateQueue:nil];
+    NSURLSession *ses = KDPrivateSession();
     [[ses dataTaskWithRequest:q completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
         NSInteger c = [r isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)r).statusCode : 0; NSDictionary *j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil; if (![j isKindOfClass:NSDictionary.class]) j = nil; id err = j[@"error"]; NSString *say = S([err isKindOfClass:NSDictionary.class] ? err[@"message"] : err), *t = nil; if (say.length > 200) say = [say substringToIndex:[say rangeOfComposedCharacterSequenceAtIndex:200].location]; if (say && [say containsString:k]) say = nil; BOOL sure = NO;
         if (e) t = [NSString stringWithFormat:@"%@ didn't answer: %@", p.name, e.localizedDescription];
@@ -119,8 +121,6 @@ static NSArray<KDProvider *> *all; static NSString *allFrom;
 @implementation KDMascotView - (void)setLook:(KDLook *)l { _look = l; self.backgroundColor = KDHex(l.bg); self.accessibilityLabel = l.mascot; [self setNeedsDisplay]; } - (void)drawRect:(CGRect)r { [KDMascots drawPose:KDPose(_look.mascot) at:CGPointMake(9, 9) pixel:4 skin:KDHex(_look.skin)]; } @end
 @implementation KDModelForm { KDMascotView *_pet; NSString *_color; NSArray<UIButton *> *_dots; KDProvider *_p; BOOL _preset; void (^_done)(KDProvider *); UITextField *_name, *_url, *_model, *_key; UILabel *_msg; UIButton *_save, *_any; }
 - (instancetype)initWith:(KDProvider *)p preset:(BOOL)b done:(void (^)(KDProvider *))d { if ((self = [super init])) { _p = p; _preset = b; _done = [d copy]; self.title = p.name.length ? p.name : @"Other model"; self.modalPresentationStyle = UIModalPresentationFormSheet; } return self; }
-- (UILabel *)label:(NSString *)t color:(UIColor *)c { UILabel *l = [UILabel new]; l.text = t; l.font = KDMono(13, NO); l.textColor = c; l.numberOfLines = 0; return l; }
-- (UITextField *)field:(NSString *)hint value:(NSString *)v { UITextField *f = [UITextField new]; f.font = KDMono(14, NO); f.textColor = KDText(); f.tintColor = KDOrange(); f.attributedPlaceholder = KDStr(hint, KDDim()); f.text = v; f.autocapitalizationType = UITextAutocapitalizationTypeNone; f.autocorrectionType = UITextAutocorrectionTypeNo; f.smartQuotesType = UITextSmartQuotesTypeNo; f.smartDashesType = UITextSmartDashesTypeNo; f.spellCheckingType = UITextSpellCheckingTypeNo; f.keyboardAppearance = UIKeyboardAppearanceDark; f.clearButtonMode = UITextFieldViewModeWhileEditing; f.layer.borderWidth = 1; KDBorder(f, KDLine()); f.layer.cornerRadius = 4; f.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 1)]; f.leftViewMode = UITextFieldViewModeAlways; [f.heightAnchor constraintEqualToConstant:42].active = YES; return f; }
 /// The mascot follows from what is typed; the colour can be chosen.
 - (UIView *)colors {
     _color = _p.color.length ? _p.color : nil; _pet = [KDMascotView new]; _pet.layer.cornerRadius = 4; _pet.clipsToBounds = YES; _pet.isAccessibilityElement = YES; [_pet.widthAnchor constraintEqualToConstant:90].active = YES; [_pet.heightAnchor constraintEqualToConstant:66].active = YES; NSMutableArray *a = [NSMutableArray array]; __weak typeof(self) w = self;
@@ -132,16 +132,15 @@ static NSArray<KDProvider *> *all; static NSString *allFrom;
     [_dots enumerateObjectsUsingBlock:^(UIButton *b, NSUInteger i, BOOL *z) { BOOL on = i ? [KDLook.swatches[i - 1] isEqual:self->_color] : !self->_color; UIButtonConfiguration *c = b.configuration; c.background.strokeColor = on ? KDText() : KDLine(); c.background.strokeWidth = on ? 3 : 1; b.configuration = c; b.accessibilityTraits = on ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton; }];
 }
 - (void)viewDidLoad {
-    [super viewDidLoad]; self.view.backgroundColor = KDBg(); __weak typeof(self) w = self; UIStackView *s = [UIStackView new]; s.axis = UILayoutConstraintAxisVertical; s.spacing = 8; NSString *who = _p.name.length ? _p.name : @"that company"; BOOL has = _p.key.length > 0;
+    [super viewDidLoad]; __weak typeof(self) w = self; UIStackView *s = [UIStackView new]; s.axis = UILayoutConstraintAxisVertical; s.spacing = 8; NSString *who = _p.name.length ? _p.name : @"that company"; BOOL has = _p.key.length > 0;
     if (_preset) [s addArrangedSubview:[self label:[NSString stringWithFormat:@"%@\n\nMake an API key at platform.deepseek.com, under API keys, and add some money there. Then paste the key here.", @"Adds DeepSeek Flash and DeepSeek V4 Pro. Both work with Claude Code's own tools."] color:KDText()]];
     else { [s addArrangedSubview:[self label:@"Works with every service that offers an address for Claude Code (Anthropic format)." color:KDText()]]; [s addArrangedSubview:[self label:@"Name" color:KDOrange()]]; [s addArrangedSubview:_name = [self field:@"My provider" value:_p.name]]; [s addArrangedSubview:[self label:@"Address" color:KDOrange()]]; [s addArrangedSubview:_url = [self field:@"https://api.example.com/anthropic" value:_p.url]]; _url.keyboardType = UIKeyboardTypeURL; [s addArrangedSubview:[self label:@"Models, separated by commas. The first one also does small jobs." color:KDOrange()]]; [s addArrangedSubview:_model = [self field:@"model-name" value:[_p.models componentsJoinedByString:@", "]]]; [s addArrangedSubview:[self label:@"Colour" color:KDOrange()]]; [s addArrangedSubview:[self colors]]; }
-    [s addArrangedSubview:[self label:@"API key" color:KDOrange()]]; _key = [self field:has ? @"Saved. Leave empty to keep it" : @"sk-…" value:nil]; _key.secureTextEntry = YES; _key.textContentType = UITextContentTypeOneTimeCode; _key.accessibilityLabel = @"API key"; UIButton *paste = KDButton(@"paste", KDOrange(), ^{ typeof(self) x = w; NSString *t = KDPasteboard().string; if (x && t.length) x->_key.text = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; }); [paste setContentCompressionResistancePriority:1000 forAxis:0]; [paste setContentHuggingPriority:1000 forAxis:0]; UIStackView *kr = [[UIStackView alloc] initWithArrangedSubviews:@[_key, paste]]; kr.spacing = 8; [s addArrangedSubview:kr];
+    [s addArrangedSubview:[self label:@"API key" color:KDOrange()]]; _key = [self field:has ? @"Saved. Leave empty to keep it" : @"sk-…" value:nil]; _key.accessibilityLabel = @"API key"; UIStackView *kr = [self secret:_key]; [s addArrangedSubview:kr];
     _msg = [self label:nil color:KDRed()]; _msg.hidden = YES; [s addArrangedSubview:_msg]; _save = KDButton(@"Check and save", KDGreen(), ^{ [w go:NO]; }); _any = KDButton(@"Save anyway", KDYellow(), ^{ [w go:YES]; }); _any.hidden = YES; UIView *gap = [UIView new]; UIStackView *b = [[UIStackView alloc] initWithArrangedSubviews:@[_save, _any, gap, KDButton(@"Cancel", KDDim(), ^{ [w dismissViewControllerAnimated:YES completion:nil]; })]]; b.spacing = 8; [s addArrangedSubview:b];
     [s setCustomSpacing:16 afterView:_msg]; [s setCustomSpacing:16 afterView:kr]; [s setCustomSpacing:18 afterView:b];
     [s addArrangedSubview:[self label:[NSString stringWithFormat:@"· Chats with these models go to %@ instead of Anthropic: your messages, the files Claude reads and the output of commands.\n· %@ bills you for them. They don't use your Claude plan.\n· The key is stored on this iPad only, in a file that other users and normal apps can't read. Commands that run in such a chat could read it.", who, _p.name.length ? _p.name : @"It"] color:KDDim()]];
     UILabel *t = [self label:[@"✻ " stringByAppendingString:has ? self.title : _preset ? @"Add DeepSeek" : @"Add another model"] color:KDOrange()]; t.font = KDMono(17, YES); [s insertArrangedSubview:t atIndex:0]; [s setCustomSpacing:14 afterView:t];
-    UIScrollView *v = [UIScrollView new]; v.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive; for (UIView *x in @[v, s]) x.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:v]; [v addSubview:s]; UILayoutGuide *g = self.view.safeAreaLayoutGuide, *c = v.contentLayoutGuide;
-    [NSLayoutConstraint activateConstraints:@[[v.topAnchor constraintEqualToAnchor:g.topAnchor], [v.bottomAnchor constraintEqualToAnchor:g.bottomAnchor], [v.leadingAnchor constraintEqualToAnchor:g.leadingAnchor], [v.trailingAnchor constraintEqualToAnchor:g.trailingAnchor], [s.topAnchor constraintEqualToAnchor:c.topAnchor constant:22], [s.bottomAnchor constraintEqualToAnchor:c.bottomAnchor constant:-22], [s.leadingAnchor constraintEqualToAnchor:c.leadingAnchor constant:22], [s.trailingAnchor constraintEqualToAnchor:c.trailingAnchor constant:-22], [s.widthAnchor constraintEqualToAnchor:v.frameLayoutGuide.widthAnchor constant:-44]]];
+    [self lay:s];
 }
 - (void)say:(NSString *)t color:(UIColor *)c { _msg.text = t; _msg.textColor = c; _msg.hidden = !t; }
 - (void)go:(BOOL)anyway {
