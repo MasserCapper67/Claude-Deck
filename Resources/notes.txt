@@ -1,7 +1,1 @@
-Sign in to GitHub under Control panel, and git can push from the terminal.
-Files Claude mentions can be tapped: they open in the Files section, with a "show in Files" button for files made for you.
-Use models from DeepSeek and other companies: tap the model button to add one.
-Each company has its own colours and its own mascot, and the colours change smoothly.
-Tweaks such as keyboard themes work in Claude Deck again.
-New Setup screen: if Claude Code is missing, it checks your device, helps you install it and signs you in.
-Claude Deck now also finds Claude Code when it was installed as a package.
+The Usage tab shows how much DeepSeek credit is left, as an amount and in percent.

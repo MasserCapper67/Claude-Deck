@@ -1,5 +1,6 @@
 #import "KDUsage.h"
 #import "KDModels.h"
+#import "KDCredit.h"
 #import "KDTheme.h"
 #import "KDLook.h"
 #import "KDRoot.h"
@@ -56,7 +57,7 @@ static NSString *modelName(NSString *m) {   // claude-opus-5-6 -> Opus 5.6
 static NSString *duration(double s) { long t = (long)s; return t >= 3600 ? [NSString stringWithFormat:@"%ldh %ldm", t / 3600, t % 3600 / 60] : t >= 60 ? [NSString stringWithFormat:@"%ldm %lds", t / 60, t % 60] : [NSString stringWithFormat:@"%lds", t]; }
 static NSDateFormatter *english(NSString *format) { NSDateFormatter *f = [NSDateFormatter new]; f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]; f.dateFormat = format; return f; }
 
-@implementation KDUsageVC { UIScrollView *_scroll; UIStackView *_tabs, *_body; NSString *_usageError, *_ctxError; BOOL _week, _busy; NSInteger _range; CGFloat _width; NSDate *_at; NSTimer *_poll; BOOL _grow; }
+@implementation KDUsageVC { UIScrollView *_scroll; UIStackView *_tabs, *_body; NSString *_usageError, *_ctxError; NSArray<KDCredit *> *_credit; NSString *_creditError; BOOL _week, _busy; NSInteger _range; CGFloat _width; NSDate *_at; NSTimer *_poll; BOOL _grow; }
 - (void)viewDidLoad {
     [super viewDidLoad]; self.title = @"Usage"; self.view.backgroundColor = KDBg(); _scroll = [UIScrollView new]; _scroll.alwaysBounceVertical = YES; _tabs = [UIStackView new]; _tabs.spacing = 8; _body = [UIStackView new]; _body.axis = UILayoutConstraintAxisVertical; _body.spacing = 6;
     UIView *rule = [UIView new]; rule.backgroundColor = KDLine(); for (UIView *v in @[_scroll, _tabs, rule]) { v.translatesAutoresizingMaskIntoConstraints = NO; [self.view addSubview:v]; } _body.translatesAutoresizingMaskIntoConstraints = NO; [_scroll addSubview:_body]; UILayoutGuide *g = self.view.safeAreaLayoutGuide, *c = _scroll.contentLayoutGuide;
@@ -76,6 +77,25 @@ static NSDateFormatter *english(NSString *format) { NSDateFormatter *f = [NSDate
     [c.session control:@{@"subtype": @"get_usage"} done:^(NSDictionary *r, NSString *e) { typeof(self) s = w; if (!s) return; s->_usageError = e; if (r) { s.usage = r; s->_at = NSDate.date; } if (s.page == 0) [s redraw]; }];
     [c.session control:@{@"subtype": @"get_context_usage"} done:^(NSDictionary *r, NSString *e) { typeof(self) s = w; if (!s) return; s->_ctxError = e; if (r) s.context = r; if (s.page == 1) [s redraw]; }];
     if (_page == 2) [self loadStats];
+    KDProvider *p = KDCredit.provider; if (!p) { _credit = nil; _creditError = nil; return; }
+    [KDCredit load:p done:^(NSArray *a, NSString *e) { typeof(self) s = w; if (!s) return; s->_creditError = e; if (a) s->_credit = a; if (s.page == 0) [s redraw]; }];
+}
+- (void)credits {
+    KDProvider *p = KDCredit.provider; if (!p) return; __weak typeof(self) w = self; NSString *name = p.name; if (_body.arrangedSubviews.count) [self gap:20]; [self text:KDStrB([name stringByAppendingString:@" credits"], KDText())];
+    if (!_credit) { [self text:KDStr(_creditError ? [@"Couldn't load the balance: " stringByAppendingString:_creditError] : @"✻ Asking for the balance…", _creditError ? KDRed() : GREY)]; return; }
+    for (KDCredit *c in _credit) {
+        double q = c.percent; NSString *l = [NSString stringWithFormat:q > 0 && q < 1 ? @"<1%% left" : @"%.0f%% left", q]; [self bar:q now:-1 color:!c.enough || q <= 10 ? KDRed() : q <= 25 ? KDYellow() : FILL label:[NSString stringWithFormat:@"%@ credits, %@", name, l] trail:l];
+        [self text:[self s:@[[c money:c.left], !c.enough ? KDRed() : KDText(), [NSString stringWithFormat:@" left of %@%@", [c money:c.full], c.granted > 0 ? [NSString stringWithFormat:@" · %@ of it is a gift", [c money:c.granted]] : @""], GREY]]];
+        if (!c.enough) [self text:KDStr([NSString stringWithFormat:@"This isn't enough for requests. Chats with %@ stop until you top up.", name], KDRed())];
+        [self text:KDStr(c.chosen ? @"You set the 100% mark. It moves by itself when you top up." : [NSString stringWithFormat:@"100%% is the balance on %@, the highest since the last top-up that this app saw.", [english(@"MMM d") stringFromDate:c.since]], KDDim())];
+        UIStackView *b = [[UIStackView alloc] initWithArrangedSubviews:@[KDButton(@"Top up", KDGreen(), ^{ [UIApplication.sharedApplication openURL:[NSURL URLWithString:KDTopUp] options:@{} completionHandler:nil]; }), KDButton(@"Set 100%", KDText(), ^{ [w mark:c]; }), [UIView new]]]; b.spacing = 8; [self gap:10]; [_body addArrangedSubview:b];
+    }
+    if (_creditError) [self text:KDStr([@"Couldn't refresh the balance: " stringByAppendingString:_creditError], KDYellow())];
+}
+- (void)mark:(KDCredit *)c {
+    __weak typeof(self) w = self; KDAsk(self, @"What is 100%?", [NSString stringWithFormat:@"Usually what you paid in last. %@ is left now.", [c money:c.left]], [NSString stringWithFormat:@"%.2f", c.full], ^(NSString *t) {
+        typeof(self) s = w; NSString *n = [[t stringByReplacingOccurrencesOfString:@"," withString:@"."] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789."].invertedSet]; if (!s || !n.length) return;
+        if ([c setFull:n.doubleValue]) [s redraw]; else KDAlert(s, @"That can't be 100%", [NSString stringWithFormat:@"It has to be at least what is left now, %@.", [c money:c.left]]); });
 }
 - (void)loadStats { if (_busy) return; _busy = YES; __weak typeof(self) w = self; dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ KDStats *x = [KDStats load:KD_HOME @"/.claude/projects"]; dispatch_async(dispatch_get_main_queue(), ^{ typeof(self) s = w; if (!s) return; s->_busy = NO; s.stats = x; if (s.page == 2) [s redraw]; }); }); }
 #pragma mark Pieces
@@ -114,8 +134,8 @@ static NSDateFormatter *english(NSString *format) { NSDateFormatter *f = [NSDate
 }
 - (void)usagePage {
     [self lights]; NSDictionary *l = DICT(_usage[@"rate_limits"]); __weak typeof(self) w = self;
-    KDProvider *op = [KDModels providerOf:KDRoot.shared.chat.session.model]; if (op) { [self text:KDStr([NSString stringWithFormat:@"This chat uses %@. %@ bills it, and it doesn't count towards your Claude plan. See their website for the cost and what is left.", [KDRoot.shared.chat modelName], op.name], KDText())]; [self gap:14]; }
-    if (!_usage) { [self text:KDStr(_usageError ? [@"Couldn't load usage data: " stringByAppendingString:_usageError] : @"✻ Loading usage…", _usageError ? KDRed() : GREY)]; return; }
+    KDProvider *op = [KDModels providerOf:KDRoot.shared.chat.session.model]; if (op) { [self text:KDStr([NSString stringWithFormat:@"This chat uses %@. %@ bills it, and it doesn't count towards your Claude plan.%@", [KDRoot.shared.chat modelName], op.name, op == KDCredit.provider ? @"" : @" See their website for the cost and what is left."], KDText())]; if (op == KDCredit.provider) [self credits]; [self gap:14]; }
+    if (!_usage) { [self text:KDStr(_usageError ? [@"Couldn't load usage data: " stringByAppendingString:_usageError] : @"✻ Loading usage…", _usageError ? KDRed() : GREY)]; if (!op) [self credits]; return; }
     if (l) {
         double D = 86400; [self limit:@"Current session" info:l[@"five_hour"] window:5 * 3600]; [self limit:@"Current week (all models)" info:l[@"seven_day"] window:7 * D]; [self limit:@"Current week (Opus only)" info:l[@"seven_day_opus"] window:7 * D]; [self limit:@"Current week (Sonnet only)" info:l[@"seven_day_sonnet"] window:7 * D];
         for (NSDictionary *m in ARR(l[@"model_scoped"])) if (DICT(m)) [self limit:[NSString stringWithFormat:@"Current week (%@)", STRING(m[@"display_name"]) ?: STRING(m[@"model"]) ?: @"model"] info:m window:7 * D];
@@ -123,6 +143,7 @@ static NSDateFormatter *english(NSString *format) { NSDateFormatter *f = [NSDate
         NSArray *b = ARR(DICT(l[@"seven_day_breakdown"])[@"rows"]); NSMutableArray *show = [NSMutableArray array]; for (NSDictionary *r in b) if ([NUM(r[@"percent"]) doubleValue] > 0) [show addObject:r];
         if (show.count) { [self head:@"Where this week went"]; for (NSDictionary *r in show) [self share:STRING(r[@"display_name"]) pct:[r[@"percent"] doubleValue]]; }
     } else if (!op) [self text:KDStr(@"This account has no plan limits to show.", GREY)];
+    if (!op) [self credits];
     NSDictionary *bh = DICT(_usage[@"behaviors"]), *p = DICT(bh[_week ? @"week" : @"day"]);
     if (bh) {
         [self head:@"What's contributing to your usage?"]; [self text:KDStr(@"Approximate · sessions on this iPad only", GREY)]; [self pills:@[@"Last 24h", @"Last 7d"] on:_week pick:^(NSInteger i) { typeof(self) s = w; s->_week = i; [s redraw]; }]; BOOL any = NO;

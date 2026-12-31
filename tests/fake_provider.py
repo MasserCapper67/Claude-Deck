@@ -8,7 +8,11 @@ class H(http.server.BaseHTTPRequestHandler):
     def kind(self,v): return None if not v else 'OUR-KEY' if 'sk-fake-key' in v else 'OTHER-SECRET len %d'%len(v)
     def note(self,b):
         log.write(json.dumps({'path':self.path,'method':self.command,'x-api-key':self.kind(self.headers.get('x-api-key')),'authorization':self.kind(self.headers.get('authorization')),'model':b.get('model'),'effort':b.get('output_config'),'thinking':b.get('thinking'),'stream':b.get('stream'),'max':b.get('max_tokens'),'tools':len(b.get('tools') or []),'odd_tools':[t.get('type') for t in b.get('tools') or [] if t.get('type')],'msgs':[(m['role'],[c.get('type') for c in m['content']] if isinstance(m['content'],list) else 'text') for m in b.get('messages',[])],'headers':[h for h in self.headers if h.lower() not in('host','accept','connection')]})+'\n'); log.flush()
-    def do_GET(self): self.note({}); self.out(200,{'data':[]})
+    def do_GET(self):
+        self.note({})
+        if self.path!='/user/balance': return self.out(200,{'data':[]})
+        if 'sk-fake-key' not in (self.headers.get('authorization') or ''): return self.out(401,{'error':{'message':'Authentication Fails'}})
+        self.out(200,json.load(open(sys.argv[2]+'.balance')))
     def do_HEAD(self): self.note({}); self.out(200,{})
     def out(self,c,o):
         d=json.dumps(o).encode(); self.send_response(c); self.send_header('content-type','application/json'); self.send_header('content-length',str(len(d))); self.end_headers()
